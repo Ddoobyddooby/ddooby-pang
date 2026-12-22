@@ -22,7 +22,19 @@ export function cascadeToLevel(cascade: number): number {
   return clampLevel(cascade + 1);
 }
 
-export function fxLevel(level: number): FxLevel {
+/** core match 이벤트의 cascade(0부터) → 연쇄 단계(1부터, 상한 없음) */
+export function chainLevel(cascade: number): number {
+  return cascade + 1;
+}
+
+const comboPraise = (level: number): string => FX.comboPraise.replace('{n}', String(level));
+
+/**
+ * 6단계 이상의 연출은 5단계와 같고, 문구의 숫자만 오른다.
+ * customVoice: 2~5단계는 이 단계의 목소리가 사용자 음성으로 났는지,
+ * 6단계 이상은 사용자 음성이 하나라도 있는지 (GameScene이 넘긴다, V3-A7)
+ */
+export function fxLevel(level: number, opts: { customVoice?: boolean } = {}): FxLevel {
   const lv = clampLevel(level);
   const praiseKey = lv as PraiseKey;
   const hasPraise = praiseKey in FX.praise;
@@ -30,7 +42,7 @@ export function fxLevel(level: number): FxLevel {
     level: lv,
     particlesPerBlock: FX.particlesPerBlock[lv - 1] ?? 1,
     stars: lv >= FX.starsFromLevel,
-    praise: hasPraise ? FX.praise[praiseKey] : null,
+    praise: !hasPraise ? null : opts.customVoice ? comboPraise(level) : FX.praise[praiseKey],
     praiseScale: hasPraise ? FX.praiseScale[praiseKey] : 1,
     praiseColor: hasPraise ? THEME.praiseColors[praiseKey] : null,
     shake: (lv as ShakeKey) in FX.shake ? FX.shake[lv as ShakeKey] : null,

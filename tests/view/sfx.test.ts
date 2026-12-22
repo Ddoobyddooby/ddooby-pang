@@ -2,7 +2,17 @@ import { existsSync } from 'node:fs';
 import type Phaser from 'phaser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SOUND } from '../../src/config';
-import { Sfx, customVoiceKey, setCustomVoice, sfxKey, sfxRate, voiceFor } from '../../src/view/Sfx';
+import {
+  Sfx,
+  customVoiceKey,
+  hasAnyCustomVoice,
+  hasCustomVoice,
+  setCustomVoice,
+  sfxKey,
+  sfxRate,
+  voiceFor,
+  type VoiceName,
+} from '../../src/view/Sfx';
 
 describe('sfxRate', () => {
   it('단계 1은 원래 높이', () => {
@@ -29,16 +39,41 @@ describe('voiceFor', () => {
     [3, 'voice2'],
     [4, 'voice3'],
     [5, 'voice4'],
-    [6, null],
-    [7, null],
+    [6, 'voice4'],
+    [10, 'voice4'],
     [0, null],
   ])('단계 %i → %s', (level, voice) => {
     expect(voiceFor(level)).toBe(voice);
   });
 
+  it('사용자 음성이 하나라도 있으면 6단계 이상은 목소리 없음, 2~5단계는 그대로', () => {
+    const voices = [1, 2, 3, 4, 5, 6, 10].map((level) => voiceFor(level, { anyCustom: true }));
+    expect(voices).toEqual([null, 'voice1', 'voice2', 'voice3', 'voice4', null, null]);
+  });
+
   it('목소리는 모두 효과음 목록에 있다', () => {
     for (const voice of Object.values(SOUND.voiceByLevel))
       expect(SOUND.effects).toHaveProperty(voice!);
+  });
+});
+
+describe('hasCustomVoice / hasAnyCustomVoice', () => {
+  const cacheWith = (...names: VoiceName[]) => {
+    const keys = new Set(names.map(customVoiceKey));
+    return { exists: (key: string) => keys.has(key) } as unknown as Phaser.Cache.BaseCache;
+  };
+
+  it('그 자리의 키가 있을 때만 true', () => {
+    expect(hasCustomVoice(cacheWith('voice1'), 'voice1')).toBe(true);
+    expect(hasCustomVoice(cacheWith(), 'voice1')).toBe(false);
+    expect(hasCustomVoice(cacheWith('voice2'), 'voice1')).toBe(false);
+  });
+
+  it('네 자리 중 하나라도 있으면 true', () => {
+    expect(hasAnyCustomVoice(cacheWith())).toBe(false);
+    for (const name of ['voice1', 'voice2', 'voice3', 'voice4'] as const)
+      expect(hasAnyCustomVoice(cacheWith(name))).toBe(true);
+    expect(hasAnyCustomVoice(cacheWith('voice1', 'voice2', 'voice3', 'voice4'))).toBe(true);
   });
 });
 

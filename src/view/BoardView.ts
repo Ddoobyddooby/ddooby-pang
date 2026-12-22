@@ -16,13 +16,13 @@ import {
 import { EventTracker } from './eventTracker';
 import { cellAt, cellCenter, type Layout } from './layout';
 import { activateDelay, flashDelay, removeDelays, transformDelay } from './fx/chainTimeline';
-import { cascadeToLevel } from './fx/fxLevels';
+import { cascadeToLevel, chainLevel } from './fx/fxLevels';
 import { removedFromMatch, type RemovedCell } from './fx/matchInfo';
 import { ensureTextures, type Face } from './theme/textures';
 import { tween } from './tween';
 
 export interface BoardViewHooks {
-  /** match 이벤트를 재생하기 시작할 때 동기로 부른다. 연출은 기다리지 않는다 */
+  /** match 이벤트를 재생하기 시작할 때 동기로 부른다. level은 상한 없는 연쇄 단계. 연출은 기다리지 않는다 */
   onMatch?(level: number, removed: readonly RemovedCell[]): void;
   /** activate 이벤트(특수 블록 발동)의 차례가 되면 부른다 (차례 0은 재생 시작 때 동기로, PLAN 6.13. 변신이 있으면 변신 뒤, 6.18) */
   onActivate?(special: SpecialKind, at: Pos, cleared: readonly Pos[]): void;
@@ -238,7 +238,7 @@ export class BoardView {
         return Promise.resolve();
 
       case 'match':
-        this.hooks.onMatch?.(cascadeToLevel(event.cascade), removedFromMatch(event.groups));
+        this.hooks.onMatch?.(chainLevel(event.cascade), removedFromMatch(event.groups));
         return Promise.resolve();
 
       case 'activate': {

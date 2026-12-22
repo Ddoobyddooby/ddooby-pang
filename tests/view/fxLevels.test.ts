@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FX } from '../../src/config';
-import { cascadeToLevel, fxLevel, particleCount } from '../../src/view/fx/fxLevels';
+import { cascadeToLevel, chainLevel, fxLevel, particleCount } from '../../src/view/fx/fxLevels';
 
 describe('view/fx/fxLevels', () => {
   it('cascadeToLevel: 0→1, 1→2, 4→5, 상한 5', () => {
@@ -41,6 +41,30 @@ describe('view/fx/fxLevels', () => {
     expect(fxLevel(7)).toEqual(fxLevel(5));
     expect(fxLevel(7).level).toBe(5);
     expect(fxLevel(0)).toEqual(fxLevel(1));
+  });
+
+  it('chainLevel: 상한 없이 1부터 센다', () => {
+    expect([0, 1, 5, 9].map(chainLevel)).toEqual([1, 2, 6, 10]);
+  });
+
+  it.each([2, 3, 4, 5, 6, 12])('사용자 음성 %i단계 → N-Combo!, 나머지 연출은 같다', (level) => {
+    const custom = fxLevel(level, { customVoice: true });
+    expect(custom).toEqual({ ...fxLevel(level), praise: `${level}-Combo!` });
+  });
+
+  it('customVoice가 false면 생략과 같고, 6단계 이상은 5단계와 같다', () => {
+    for (const level of [1, 2, 3, 4, 5, 6, 12])
+      expect(fxLevel(level, { customVoice: false })).toEqual(fxLevel(level));
+    expect(fxLevel(6)).toEqual(fxLevel(5));
+    expect(fxLevel(12)).toEqual(fxLevel(5));
+  });
+
+  it('1단계는 사용자 음성이어도 문구 없음', () => {
+    expect(fxLevel(1, { customVoice: true }).praise).toBeNull();
+  });
+
+  it('FX.comboPraise에 {n}이 한 번 있다', () => {
+    expect(FX.comboPraise.split('{n}')).toHaveLength(2);
   });
 
   it('particleCount: 단계가 올라도 줄지 않고 상한이 있다', () => {

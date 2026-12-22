@@ -4,7 +4,7 @@
 // 기다리게 하지 않는다. 파일이 없거나 로드에 실패했으면 조용히 넘어간다.
 
 import type Phaser from 'phaser';
-import { SOUND } from '../config';
+import { FX, SOUND } from '../config';
 
 export type SfxName = keyof typeof SOUND.effects;
 
@@ -26,6 +26,18 @@ export function setCustomVoice(
   else cache.remove(customVoiceKey(name));
 }
 
+const VOICE_NAMES: readonly VoiceName[] = ['voice1', 'voice2', 'voice3', 'voice4'];
+
+/** 이 목소리 자리에 사용자 음성이 재생 캐시에 들어 있는지. 소리와 문구가 같이 쓴다 (V3-04) */
+export function hasCustomVoice(cache: Phaser.Cache.BaseCache, name: VoiceName): boolean {
+  return cache.exists(customVoiceKey(name));
+}
+
+/** voice1~4 중 하나라도 사용자 음성이 있는지 (6연쇄 이상의 소리·문구용) */
+export function hasAnyCustomVoice(cache: Phaser.Cache.BaseCache): boolean {
+  return VOICE_NAMES.some((name) => hasCustomVoice(cache, name));
+}
+
 /** match 소리의 연쇄 단계(1부터) → 재생 속도. 단계가 오를수록 음이 높아지고 상한에서 멈춘다 */
 export function sfxRate(level: number): number {
   const rates = SOUND.matchRateByLevel;
@@ -33,8 +45,12 @@ export function sfxRate(level: number): number {
   return rates[i] ?? 1;
 }
 
-/** 연쇄 단계(1부터) → 칭찬 목소리. 2~5단계만 있고 1단계와 6단계 이상은 null (PLAN 6.9) */
-export function voiceFor(level: number): SfxName | null {
+/**
+ * 연쇄 단계(1부터) → 칭찬 목소리 (PLAN 6.9). 1단계는 null.
+ * 6단계 이상은 사용자 음성이 하나라도 있으면 null, 없으면 5단계 목소리 (V3-A3)
+ */
+export function voiceFor(level: number, opts: { anyCustom?: boolean } = {}): VoiceName | null {
+  if (level > FX.maxLevel) return opts.anyCustom ? null : (SOUND.voiceByLevel[FX.maxLevel] ?? null);
   return SOUND.voiceByLevel[level] ?? null;
 }
 
@@ -52,7 +68,7 @@ export class Sfx {
     if (muted) return;
     // 목소리가 아닌 이름의 custom 키는 만들어지지 않으므로 늘 기본 키로 간다
     const customKey = customVoiceKey(name as VoiceName);
-    const hasCustom = cache.audio.exists(customKey);
+    const hasCustom = hasCustomVoice(cache.audio, name as VoiceName);
     if (!hasCustom && !cache.audio.exists(sfxKey(name))) return;
     const now = time.now;
     if (now - (this.lastAt.get(name) ?? -Infinity) < SOUND.minGapMs) return;

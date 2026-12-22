@@ -189,6 +189,8 @@ export const FX = {
     2 | 3 | 4 | 5,
     string
   >,
+  /** 사용자 음성이 적용된 2~5단계와 6단계 이상의 문구 틀 (V3-A7). {n} = 연쇄 단계 */
+  comboPraise: '{n}-Combo!',
   praiseScale: { 2: 1, 3: 1.2, 4: 1.4, 5: 1.6 },
   /** 마지막 팡 "타임 업!" 글자 크기 (praiseStyle.fontSize 대비) */
   bannerScale: 1.3,
@@ -671,7 +673,7 @@ export const SOUND = {
   formats: ['ogg', 'm4a'],
   /** match 소리의 연쇄 단계별 재생 속도(음 높이). index = 단계 - 1, 마지막 값이 상한. 1.0595 ≈ 반음 */
   matchRateByLevel: [1, 1.12, 1.26, 1.33, 1.5],
-  /** 연쇄 단계 → 칭찬 목소리 (PLAN 6.9). 여기 없는 단계(1, 6 이상)는 목소리 없음 */
+  /** 연쇄 단계 → 칭찬 목소리 (PLAN 6.9). 1단계는 없음, 6단계 이상은 Sfx.voiceFor가 정한다 (V3-04) */
   voiceByLevel: { 2: 'voice1', 3: 'voice2', 4: 'voice3', 5: 'voice4' } as Partial<
     Record<number, 'voice1' | 'voice2' | 'voice3' | 'voice4'>
   >,
