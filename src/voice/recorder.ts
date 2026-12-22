@@ -2,7 +2,7 @@
 // 브라우저 API는 인자로 받는다 (Node 테스트에서 가짜로 바꾼다). Phaser와 다른 게임 계층은 모른다.
 // 녹음 데이터는 돌려주는 Blob에만 있다. 저장·전송·로그를 하지 않는다.
 
-export type RecordError = 'unsupported' | 'denied' | 'no-device' | 'empty' | 'failed';
+export type RecordError = 'unsupported' | 'denied' | 'no-device' | 'failed';
 
 export type RecordOutcome =
   { kind: 'recorded'; blob: Blob } | { kind: 'cancelled' } | { kind: 'error'; error: RecordError };
@@ -10,6 +10,7 @@ export type RecordOutcome =
 export interface RecorderDeps {
   mediaDevices: Pick<MediaDevices, 'getUserMedia'> | undefined;
   Recorder: typeof MediaRecorder | undefined;
+  page: Pick<Document, 'hidden' | 'addEventListener' | 'removeEventListener'>;
 }
 
 export interface Recording {
@@ -25,16 +26,27 @@ function permissionError(e: unknown): RecordError {
   return name === 'NotFoundError' ? 'no-device' : 'failed';
 }
 
+/** 조각을 받는 간격. 첫 조각으로 마이크가 실제로 켜진 때를 안다 */
+const CHUNK_MS = 100;
+
 /** 권한을 요청하고 녹음을 시작한다. 상태는 호출마다 따로라 앞 녹음의 늦은 응답이 다음 녹음에 닿지 않는다 */
 export function startRecording(
   deps: RecorderDeps,
-  opts: { maxMs: number; onStart?: () => void },
+  opts: {
+    maxMs: number;
+    /** 첫 조각, 그리고 중지 뒤 stop 이벤트를 기다리는 기한 */
+    eventTimeoutMs: number;
+    /** 첫 소리가 들어왔을 때 한 번. 이때부터 maxMs를 센다 */
+    onStart?: () => void;
+  },
 ): Recording {
-  const { mediaDevices, Recorder } = deps;
+  const { mediaDevices, Recorder, page } = deps;
   const chunks: Blob[] = [];
   let stream: MediaStream | undefined;
   let recorder: MediaRecorder | undefined;
+  /** 첫 조각 기한 → 녹음 상한 → stop 이벤트 기한. 언제나 하나만 돈다 */
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let started = false;
   let stopRequested = false;
   let settled = false;
   let resolveDone!: (outcome: RecordOutcome) => void;
@@ -42,9 +54,20 @@ export function startRecording(
 
   const fail = (): void => finish({ kind: 'error', error: 'failed' });
 
+  const setTimer = (run: () => void, ms: number): void => {
+    clearTimeout(timer);
+    timer = setTimeout(run, ms);
+  };
+
+  /** 다른 앱·탭으로 나가면 취소한다 */
+  const onVisibility = (): void => {
+    if (page.hidden) cancel();
+  };
+
   /** 타이머·recorder·마이크를 끈다. 여러 번 불러도 한 번만 한다 */
   const shutDown = (): void => {
     clearTimeout(timer);
+    page.removeEventListener('visibilitychange', onVisibility);
     const tracks = stream?.getTracks() ?? [];
     stream = undefined;
     try {
@@ -75,9 +98,12 @@ export function startRecording(
 
   const stop = (): void => {
     if (settled || stopRequested) return;
-    if (!recorder) return cancel(); // 아직 권한을 기다리는 중
+    if (!started) return cancel(); // 아직 권한이나 첫 소리를 기다리는 중
+    // 끊긴 마이크의 ended 이벤트가 늦을 수 있다. 부분 녹음은 버린다
+    if (stream?.getTracks().some((track) => track.readyState === 'ended')) return fail();
     try {
       shutDown(); // 결과는 마지막 조각 뒤에 오는 stop 이벤트에서 정한다
+      if (!settled) setTimer(fail, opts.eventTimeoutMs);
     } catch {
       fail();
     }
@@ -98,23 +124,29 @@ export function startRecording(
     }
 
     stream = granted;
+    if (page.hidden) return cancel(); // 권한 창이 화면을 가릴 수 있어 기다리는 동안의 숨김은 보지 않는다
     try {
       const created = new Recorder(granted); // 형식은 브라우저 기본값 (Chrome에서 mp4로 고정하면 짧아진다)
-      created.addEventListener('dataavailable', (e) => chunks.push(e.data));
+      created.addEventListener('dataavailable', (e) => {
+        chunks.push(e.data);
+        if (started || settled || e.data.size === 0) return;
+        started = true;
+        setTimer(stop, opts.maxMs);
+        opts.onStart?.();
+      });
       created.addEventListener('error', fail);
       created.addEventListener('stop', () => {
         // 요청하지 않은 종료는 마이크가 끊긴 것이다 (트랙 ended보다 먼저 올 수 있다)
         if (!stopRequested) return fail();
         // 형식을 지정하지 않으면 stop 뒤 mimeType이 빈 문자열로 돌아갈 수 있다. 조각의 형식을 먼저 쓴다
         const type = chunks.find((chunk) => chunk.type)?.type ?? created.mimeType;
-        const blob = new Blob(chunks, { type });
-        finish(blob.size > 0 ? { kind: 'recorded', blob } : { kind: 'error', error: 'empty' });
+        finish({ kind: 'recorded', blob: new Blob(chunks, { type }) });
       });
       for (const track of granted.getTracks()) track.addEventListener('ended', fail);
-      created.start();
+      created.start(CHUNK_MS);
       recorder = created;
-      timer = setTimeout(stop, opts.maxMs);
-      opts.onStart?.();
+      page.addEventListener('visibilitychange', onVisibility);
+      setTimer(fail, opts.eventTimeoutMs);
     } catch {
       fail();
     }

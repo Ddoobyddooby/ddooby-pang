@@ -12,7 +12,6 @@ const ERROR_TEXT: Record<RecordError, string> = {
   unsupported: '이 브라우저나 주소에서는 녹음할 수 없어요 (HTTPS 또는 localhost 필요)',
   denied: '마이크 권한이 꺼져 있어요. 브라우저 설정에서 허용해 주세요',
   'no-device': '마이크를 찾지 못했어요',
-  empty: '녹음된 소리가 없어요. 다시 녹음해 주세요',
   failed: '녹음하지 못했어요. 다시 시도해 주세요',
 };
 
@@ -85,11 +84,11 @@ export function openVoicePreview(game: Phaser.Game): void {
     if (phase !== 'idle') return;
     if (!context) return setPhase('idle', ERROR_TEXT.unsupported);
     stopPreview();
-    setPhase('waiting', '마이크 권한을 기다리고 있어요');
+    setPhase('waiting', '마이크를 켜고 있어요. 잠시만 기다려 주세요');
     Music.of(game).play(null, 0); // 배경 음악이 녹음에 섞이지 않게
     let ticker: number | undefined;
     recording = startRecording(
-      { mediaDevices: navigator.mediaDevices, Recorder: window.MediaRecorder },
+      { mediaDevices: navigator.mediaDevices, Recorder: window.MediaRecorder, page: document },
       {
         ...VOICE,
         onStart: () => {
