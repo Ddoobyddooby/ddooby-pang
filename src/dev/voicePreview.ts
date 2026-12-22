@@ -1,11 +1,13 @@
-// DEV 전용 ?voice: 한 단계 녹음 → 미리 듣기 → 2연쇄 적용을 시험하는 창 (V3-01).
+// DEV 전용 ?voice: 한 단계 녹음 → 미리 듣기 → 2연쇄 적용을 시험하는 창 (V3-01, 보정 V3-02).
 // 녹음은 메모리에만 있다. 새로고침하면 기본 음성으로 돌아간다. 정식 화면은 V3-05에서 만든다.
 
 import type Phaser from 'phaser';
-import { VOICE } from '../config';
+import { SOUND, VOICE } from '../config';
 import { musicFor } from '../scenes/musicRules';
 import { Music } from '../view/Music';
 import { setCustomVoice } from '../view/Sfx';
+import { toAudioBuffer } from '../voice/clip';
+import { processVoice } from '../voice/process';
 import { decodeVoice, startRecording, type RecordError, type Recording } from '../voice/recorder';
 
 const ERROR_TEXT: Record<RecordError, string> = {
@@ -115,8 +117,14 @@ export function openVoicePreview(game: Phaser.Game): void {
     const decoded = await decodeVoice(context, outcome.blob);
     if (closed) return;
     if (!decoded) return setPhase('idle', '녹음을 읽지 못했어요. 다시 녹음해 주세요');
-    buffer = decoded;
-    setPhase('idle', `녹음 완료 ${seconds(decoded.duration * 1000)}초 (${outcome.blob.type})`);
+    const channels = Array.from({ length: decoded.numberOfChannels }, (_, i) =>
+      decoded.getChannelData(i),
+    );
+    const clip = processVoice(channels, decoded.sampleRate, VOICE.process);
+    if (!clip) return setPhase('idle', '소리가 들리지 않았어요. 조금 더 크게 말해 주세요');
+    buffer = toAudioBuffer(context, clip);
+    const [before, after] = [decoded, buffer].map((b) => seconds(b.duration * 1000));
+    setPhase('idle', `녹음 완료 ${before}초 → 보정 ${after}초 (${outcome.blob.type})`);
   };
 
   const playPreview = (): void => {
@@ -125,7 +133,9 @@ export function openVoicePreview(game: Phaser.Game): void {
     void context.resume(); // 창이 입력을 끊어 Phaser의 소리 잠금 해제가 돌지 않는다
     preview = context.createBufferSource();
     preview.buffer = buffer;
-    preview.connect(context.destination);
+    const volume = context.createGain();
+    volume.gain.value = SOUND.effects.voice1.volume; // 게임에서 들리는 크기와 같게
+    preview.connect(volume).connect(context.destination);
     preview.start();
   };
 
