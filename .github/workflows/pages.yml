@@ -1,10 +1,13 @@
-# main에 push하면 검사(lint·test) 후 웹 빌드를 GitHub Pages에 배포한다 (PLAN 7.4).
+# main에 문서 외 변경을 push하면 검사(lint·test) 후 웹 빌드를 GitHub Pages에 배포한다 (PLAN 7.4).
 # 주소: https://ddoobyddooby.github.io/ddooby-pang/
 name: Deploy to GitHub Pages
 
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '*.md'
+      - 'docs/**/*.md'
   workflow_dispatch:
 
 permissions:
