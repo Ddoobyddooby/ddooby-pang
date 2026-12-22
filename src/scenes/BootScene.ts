@@ -9,14 +9,17 @@ import {
   continueUnlock,
   type SaveStorage,
 } from '../storage/progress';
+import { IndexedDbVoiceStore } from '../storage/voiceStore';
+import { toAudioBuffer } from '../voice/clip';
 import { ensureAccount } from '../online';
 import { Music, musicKey, musicUrls } from '../view/Music';
-import { Sfx, sfxKey, type SfxName } from '../view/Sfx';
+import { Sfx, setCustomVoice, sfxKey, type SfxName } from '../view/Sfx';
 import { RIBBON_KEY } from '../view/Hud';
 import { blockArtKey } from '../view/theme/textures';
 import { backgroundKey, devTheme, setActiveTheme, THEMES } from '../view/theme/themes';
 import { registerBackButton } from './backButton';
 import { bootRoute, devUnlock } from './bootRoute';
+import { CustomVoices, putCustomVoices } from './customVoices';
 import { commitSave, getSave, putSave } from './saveRegistry';
 import { putDevStage, putStages } from './stageRegistry';
 import { syncContextNow, syncStars } from './storyStarsSync';
@@ -58,6 +61,7 @@ export class BootScene extends Phaser.Scene {
     registerBackButton(this.game); // 앱(Android)에서만, 한 번만
     // 익명 계정 확인. 기다리지 않고, 실패·오프라인이어도 게임에 영향이 없다 (online은 throw하지 않는다)
     void ensureAccount();
+    this.startCustomVoices();
     const stages = loadStages().then(
       (data): StageData | Error => data,
       (error: unknown) => (error instanceof Error ? error : new Error(String(error))),
@@ -128,6 +132,28 @@ export class BootScene extends Phaser.Scene {
     setActiveTheme(devTheme(window.location.search, import.meta.env.DEV) ?? save.settings.theme);
     new Sfx(this).setMuted(save.settings.muted); // 효과음 끔 (모든 씬이 따른다)
     Music.of(this.game).setEnabled(save.settings.music);
+  }
+
+  /** 저장한 목소리를 뒤에서 불러와 재생 캐시에 넣는다. 늦거나 실패하면 그동안 기본 음성이 나온다 */
+  private startCustomVoices(): void {
+    let factory: IDBFactory | undefined;
+    try {
+      factory = window.indexedDB; // localStorage처럼 접근만으로 throw할 수 있다
+    } catch {
+      factory = undefined;
+    }
+    const { cache, sound } = this.game;
+    const voices = new CustomVoices(new IndexedDbVoiceStore(factory), (slot, clip) => {
+      // Web Audio가 없으면(HTML5·NoAudio) context도 없다
+      const context = 'context' in sound ? sound.context : undefined;
+      if (clip && !context) return false;
+      setCustomVoice(cache.audio, slot, clip && context ? toAudioBuffer(context, clip) : null);
+      return true;
+    });
+    putCustomVoices(this.registry, voices);
+    // DEV: 브라우저 콘솔에서 window.__voices로 저장·삭제·끄기를 확인한다
+    if (import.meta.env.DEV) (window as unknown as { __voices?: unknown }).__voices = voices;
+    void voices.load();
   }
 
   private async loadFont(): Promise<void> {
