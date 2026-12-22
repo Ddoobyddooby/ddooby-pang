@@ -15,7 +15,7 @@
 //   ?attemptlog (개발 모드) 스토리 플레이 로그(stage_attempts)를 보낸다. 없으면 DEV에서는 안 보낸다 (PLAN2 6.7)
 
 import Phaser from 'phaser';
-import { GAME, HINT, HUD, MAP, MISSION_CARD, TIMEATTACK, VIEW } from '../config';
+import { FX, GAME, HINT, HUD, MAP, MISSION_CARD, TIMEATTACK, VIEW } from '../config';
 import { createInitialState, resolveFinale, resolveSwap } from '../core/engine';
 import { findHint } from '../core/moves';
 import { boardObstacles, diffObstacles } from '../view/obstacleState';
@@ -25,10 +25,11 @@ import { Hud } from '../view/Hud';
 import { gameTitle } from '../view/gameTitle';
 import { MissionCard } from '../view/MissionCard';
 import { Music } from '../view/Music';
-import { Sfx, voiceFor } from '../view/Sfx';
+import { Sfx, hasAnyCustomVoice, voiceFor } from '../view/Sfx';
 import { StoryPanel } from '../view/StoryPanel';
 import { TimePanel } from '../view/TimePanel';
 import { FxDirector } from '../view/fx/FxDirector';
+import type { RemovedCell } from '../view/fx/matchInfo';
 import { HintTimer } from '../view/hintTimer';
 import { BoardInput } from '../view/input';
 import { createLayout, screenLayout, type Layout, type ScreenLayout } from '../view/layout';
@@ -198,13 +199,7 @@ export class GameScene extends Phaser.Scene {
     this.fx = fx;
     // 소리는 여기서 함께 부른다: FxDirector는 그림만, 어디서 무슨 소리가 나는지는 이 씬에서 한눈에
     this.sfx = new Sfx(this);
-    hooks.onMatch = (level, removed) => {
-      fx.playMatch(level, removed);
-      this.sfx.play('match', { level });
-      // match 이벤트는 연쇄 단계마다 하나라서 그룹이 여럿이어도 목소리는 한 번
-      const voice = voiceFor(level);
-      if (voice) this.sfx.play(voice);
-    };
+    hooks.onMatch = (level, removed) => this.playChain(level, removed);
     hooks.onActivate = (special, at, cleared) => {
       fx.playActivate(special, at, cleared);
       this.sfx.play('special');
@@ -273,14 +268,31 @@ export class GameScene extends Phaser.Scene {
     if (this.demo) this.time.delayedCall(800, () => void this.demoLoop());
     if (import.meta.env.DEV) {
       this.exposeDebug();
-      // 키 1~5: 그 연쇄 단계의 연출 미리보기, Q W E R T: 특수 블록 발동 연출 미리보기
+      // 키 1~6: 그 연쇄 단계의 소리·연출 미리보기, Q W E R T: 특수 블록 발동 연출 미리보기
       this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
         const n = Number(e.key);
-        if (n >= 1 && n <= 5) fx.preview(n);
+        if (n >= 1 && n <= 6) fx.preview(n, { customVoice: this.playChainSound(n) });
         const special = SPECIAL_PREVIEW_KEYS[e.key.toLowerCase()];
         if (special) fx.previewSpecial(special);
       });
     }
+  }
+
+  /** 연쇄 한 단계의 소리와 연출. match 이벤트는 단계마다 하나라서 그룹이 여럿이어도 목소리는 한 번 */
+  private playChain(level: number, removed: readonly RemovedCell[]): void {
+    this.fx.playMatch(level, removed, { customVoice: this.playChainSound(level) });
+  }
+
+  /**
+   * match 소리와 칭찬 목소리를 내고, 문구를 "N-Combo!"로 할지 돌려준다 (V3-A7).
+   * 녹음 재생이 실패하면 기본 음성·기존 문구가 되므로 소리를 먼저 낸다
+   */
+  private playChainSound(level: number): boolean {
+    this.sfx.play('match', { level });
+    const anyCustom = hasAnyCustomVoice(this.cache.audio);
+    const voice = voiceFor(level, { anyCustom });
+    const customVoice = voice !== null && this.sfx.playVoice(voice);
+    return level > FX.maxLevel ? anyCustom : customVoice;
   }
 
   /** 카드가 떠 있는 동안 보드를 막는다. 아무 데나 누르면 머묾을 건너뛰고, 그 터치는 블록 입력으로 쓰지 않는다

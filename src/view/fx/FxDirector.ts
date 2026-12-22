@@ -62,9 +62,14 @@ export class FxDirector {
     this.stars.setParticleTint(THEME.star);
   }
 
-  playMatch(level: number, removed: readonly RemovedCell[]): void {
+  /** opts.customVoice: 사용자 음성 단계라서 칭찬 문구를 "N-Combo!"로 (fxLevel 참고) */
+  playMatch(
+    level: number,
+    removed: readonly RemovedCell[],
+    opts: { customVoice?: boolean } = {},
+  ): void {
     if (removed.length === 0) return;
-    const info = fxLevel(level);
+    const info = fxLevel(level, opts);
 
     // 하트: 전체 개수를 칸마다 고르게 나눈다 (나머지는 앞 칸부터 하나씩)
     const hearts = particleCount(info.level, removed.length);
@@ -295,10 +300,10 @@ export class FxDirector {
   }
 
   /** 개발용: 보드 가운데 행 3칸이 터진 것처럼 level 단계 연출만 재생한다. 블록 상태는 건드리지 않는다 */
-  preview(level: number): void {
+  preview(level: number, opts: { customVoice?: boolean } = {}): void {
     const color = ((level - 1) % THEME.blocks.length) as Color; // 단계마다 다른 색 하트
     const cells = [2, 3, 4].map((c) => ({ at: { r: PREVIEW_ROW, c }, color }));
-    this.playMatch(level, cells);
+    this.playMatch(level, cells, opts);
     // 가짜 점수: 3매치 × 그 단계의 연쇄 배율
     this.playScore(Math.floor(groupBase(3) * cascadeMultiplier(level - 1)), level, cells[1]!.at);
   }
