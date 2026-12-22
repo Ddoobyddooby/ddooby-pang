@@ -249,6 +249,42 @@ export default tseslint.config(
       ],
     },
   },
+  // voice는 마이크 녹음과 디코딩만 맡는다: 게임 계층과 Phaser를 모른다 (V3-01)
+  {
+    files: ['src/voice/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [{ name: 'phaser', message: 'voice는 Phaser를 import하지 않는다.' }],
+          patterns: [
+            {
+              group: ['@capacitor/*'],
+              message: '네이티브 기능(Capacitor)은 scenes(와 W4-08의 storage)에서만 쓴다.',
+            },
+            {
+              group: [
+                '**/core',
+                '**/core/**',
+                '**/modes/**',
+                '**/data/**',
+                '**/storage/**',
+                '**/online',
+                '**/online/**',
+                '**/replay/**',
+                '**/view',
+                '**/view/**',
+                '**/scenes',
+                '**/scenes/**',
+                '**/config',
+              ],
+              message: 'voice는 다른 게임 계층에 의존하지 않는다. 값은 인자로 받는다.',
+            },
+          ],
+        },
+      ],
+    },
+  },
   // 서버와 같이 쓰는 닉네임 규칙은 bannedWords 말고는 import하지 않는다 (server:shared 번들)
   {
     files: ['src/online/nicknameRules.ts', 'src/online/bannedWords.ts'],
