@@ -70,6 +70,12 @@ if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('icon
       );
     });
   }
+  // DEV ?voice: 목소리 녹음 → 미리 듣기 → 2연쇄 적용 시험 창 (V3-01). 배포 빌드에서는 분기째 빠진다
+  if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('voice')) {
+    game.events.once(Phaser.Core.Events.READY, () => {
+      void import('./dev/voicePreview').then((m) => m.openVoicePreview(game));
+    });
+  }
 }
 
 function startGame(): Phaser.Game {
