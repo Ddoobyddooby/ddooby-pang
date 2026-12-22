@@ -11,6 +11,21 @@ export type SfxName = keyof typeof SOUND.effects;
 /** 캐시 키 (BootScene이 이 키로 미리 읽는다) */
 export const sfxKey = (name: SfxName): string => `sfx-${name}`;
 
+export type VoiceName = 'voice1' | 'voice2' | 'voice3' | 'voice4';
+
+/** 사용자 음성의 캐시 키 (V3-01). 있으면 기본 음성(sfx-*)보다 먼저 쓴다 */
+export const customVoiceKey = (name: VoiceName): string => `custom-${name}`;
+
+/** buffer를 캐시에 넣는다. null이면 지워서 기본 음성으로 돌아간다 */
+export function setCustomVoice(
+  cache: Phaser.Cache.BaseCache,
+  name: VoiceName,
+  buffer: AudioBuffer | null,
+): void {
+  if (buffer) cache.add(customVoiceKey(name), buffer);
+  else cache.remove(customVoiceKey(name));
+}
+
 /** match 소리의 연쇄 단계(1부터) → 재생 속도. 단계가 오를수록 음이 높아지고 상한에서 멈춘다 */
 export function sfxRate(level: number): number {
   const rates = SOUND.matchRateByLevel;
@@ -33,17 +48,36 @@ export class Sfx {
   constructor(private readonly scene: Phaser.Scene) {}
 
   play(name: SfxName, opts: { level?: number } = {}): void {
-    const { sound, cache, time } = this.scene;
+    const { cache, time } = this.scene;
     if (muted) return;
-    const key = sfxKey(name);
-    if (!cache.audio.exists(key)) return;
+    // 목소리가 아닌 이름의 custom 키는 만들어지지 않으므로 늘 기본 키로 간다
+    const customKey = customVoiceKey(name as VoiceName);
+    const hasCustom = cache.audio.exists(customKey);
+    if (!hasCustom && !cache.audio.exists(sfxKey(name))) return;
     const now = time.now;
     if (now - (this.lastAt.get(name) ?? -Infinity) < SOUND.minGapMs) return;
     this.lastAt.set(name, now);
 
     const rate = name === 'match' ? sfxRate(opts.level ?? 1) : 1;
-    sound.play(key, { volume: SOUND.effects[name].volume, rate });
-    if (import.meta.env.DEV) console.debug(`[sfx] ${name} rate=${rate}`);
+    const config = { volume: SOUND.effects[name].volume, rate };
+    if (hasCustom) {
+      if (this.tryPlay(customKey, config)) return;
+      cache.audio.remove(customKey); // 재생하지 못하는 녹음. 다음부터 기본 음성만 쓴다
+    }
+    this.tryPlay(sfxKey(name), config);
+  }
+
+  /** 재생했으면 true. 파일이 없거나 실패해도 예외를 내지 않는다 (소리 때문에 게임이 멈추지 않게) */
+  private tryPlay(key: string, config: { volume: number; rate: number }): boolean {
+    const { sound, cache } = this.scene;
+    if (!cache.audio.exists(key)) return false;
+    try {
+      if (!sound.play(key, config)) return false;
+    } catch {
+      return false;
+    }
+    if (import.meta.env.DEV) console.debug(`[sfx] ${key} rate=${config.rate}`);
+    return true;
   }
 
   setMuted(value: boolean): void {

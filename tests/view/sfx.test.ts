@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import type Phaser from 'phaser';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SOUND } from '../../src/config';
-import { sfxKey, sfxRate, voiceFor } from '../../src/view/Sfx';
+import { Sfx, customVoiceKey, setCustomVoice, sfxKey, sfxRate, voiceFor } from '../../src/view/Sfx';
 
 describe('sfxRate', () => {
   it('단계 1은 원래 높이', () => {
@@ -63,5 +64,131 @@ describe('SOUND', () => {
         expect(existsSync(`public/audio/${file}.${ext}`), `${file}.${ext}`).toBe(true);
       }
     }
+  });
+});
+
+describe('사용자 음성', () => {
+  /** 키별 재생 결과를 정할 수 있는 가짜 씬. 기본 음성은 모두 읽힌 상태로 시작한다 */
+  function setup() {
+    const entries = new Map<string, unknown>();
+    const cache = {
+      add: (key: string, data: unknown) => entries.set(key, data),
+      get: (key: string) => entries.get(key),
+      exists: (key: string) => entries.has(key),
+      remove: (key: string) => entries.delete(key),
+    } as unknown as Phaser.Cache.BaseCache;
+    for (const name of ['match', 'voice1', 'voice2'] as const) cache.add(sfxKey(name), {});
+    const results = new Map<string, false | Error>();
+    const play = vi.fn<(key: string, config?: unknown) => boolean>((key) => {
+      const result = results.get(key);
+      if (result instanceof Error) throw result;
+      return result ?? true;
+    });
+    const time = { now: 1000 };
+    const sfx = new Sfx({ sound: { play }, cache: { audio: cache }, time } as never);
+    /** 그동안 재생을 시도한 키를 돌려주고 비운다 */
+    const played = (): string[] => {
+      const keys = play.mock.calls.map(([key]) => key);
+      play.mockClear();
+      return keys;
+    };
+    return { cache, results, play, time, sfx, played };
+  }
+  const buffer = (): AudioBuffer => ({}) as AudioBuffer;
+
+  afterEach(() => setup().sfx.setMuted(false)); // 음소거는 모듈 상태
+
+  it('없으면 기본 음성', () => {
+    const { sfx, played } = setup();
+    sfx.play('voice1');
+    expect(played()).toEqual(['sfx-voice1']);
+  });
+
+  it('등록한 단계만 사용자 음성, 볼륨은 기본 음성과 같다', () => {
+    const { cache, play, sfx, played } = setup();
+    setCustomVoice(cache, 'voice1', buffer());
+    sfx.play('voice1');
+    expect(play).toHaveBeenCalledWith('custom-voice1', {
+      volume: SOUND.effects.voice1.volume,
+      rate: 1,
+    });
+    sfx.play('voice2');
+    expect(played()).toEqual(['custom-voice1', 'sfx-voice2']);
+  });
+
+  it.each([new Error('play'), false as const])('재생 실패(%s) → 기본 음성으로 전환', (failure) => {
+    const { cache, results, time, sfx, played } = setup();
+    setCustomVoice(cache, 'voice1', buffer());
+    results.set('custom-voice1', failure);
+    sfx.play('voice1');
+    expect(played()).toEqual(['custom-voice1', 'sfx-voice1']);
+    time.now += SOUND.minGapMs;
+    sfx.play('voice1');
+    expect(played()).toEqual(['sfx-voice1']);
+  });
+
+  it('다시 등록하면 새 버퍼, null이면 기본 음성', () => {
+    const { cache, sfx, played } = setup();
+    const next = buffer();
+    setCustomVoice(cache, 'voice1', buffer());
+    setCustomVoice(cache, 'voice1', next);
+    expect(cache.get(customVoiceKey('voice1'))).toBe(next);
+    setCustomVoice(cache, 'voice1', null);
+    sfx.play('voice1');
+    expect(played()).toEqual(['sfx-voice1']);
+  });
+
+  it('음소거와 minGapMs는 똑같이 적용한다', () => {
+    const { cache, time, sfx, played } = setup();
+    setCustomVoice(cache, 'voice1', buffer());
+    sfx.setMuted(true);
+    sfx.play('voice1');
+    expect(played()).toEqual([]);
+    sfx.setMuted(false);
+    sfx.play('voice1');
+    time.now += SOUND.minGapMs - 1;
+    sfx.play('voice1');
+    expect(played()).toEqual(['custom-voice1']);
+  });
+
+  it('기본 파일이 없어도 사용자 음성은 나온다', () => {
+    const { cache, sfx, played } = setup();
+    cache.remove('sfx-voice1');
+    setCustomVoice(cache, 'voice1', buffer());
+    sfx.play('voice1');
+    expect(played()).toEqual(['custom-voice1']);
+  });
+
+  it('대체 재생도 minGapMs를 한 번만 쓰고, 다른 단계의 사용자 음성은 남는다', () => {
+    const { cache, results, time, sfx, played } = setup();
+    setCustomVoice(cache, 'voice1', buffer());
+    setCustomVoice(cache, 'voice2', buffer());
+    results.set('custom-voice1', new Error('play'));
+    sfx.play('voice1');
+    expect(played()).toEqual(['custom-voice1', 'sfx-voice1']);
+    time.now += SOUND.minGapMs - 1;
+    sfx.play('voice1');
+    expect(played()).toEqual([]);
+    time.now += 1;
+    sfx.play('voice1');
+    sfx.play('voice2');
+    expect(played()).toEqual(['sfx-voice1', 'custom-voice2']);
+  });
+
+  it.each([
+    ['없음', null, 0],
+    ['false', false as const, 1],
+    ['예외', new Error('play'), 1],
+  ])('기본 음성까지 실패(%s)해도 게임은 계속된다', (_label, failure, calls) => {
+    const { cache, results, sfx, played } = setup();
+    setCustomVoice(cache, 'voice1', buffer());
+    results.set('custom-voice1', new Error('play'));
+    if (failure === null) cache.remove('sfx-voice1');
+    else results.set('sfx-voice1', failure);
+    expect(() => sfx.play('voice1')).not.toThrow();
+    expect(played().filter((key) => key === 'sfx-voice1')).toHaveLength(calls);
+    sfx.play('match');
+    sfx.play('voice2');
+    expect(played()).toEqual(['sfx-match', 'sfx-voice2']);
   });
 });
