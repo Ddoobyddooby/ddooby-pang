@@ -113,6 +113,7 @@ eventTimeoutMs: number;
   - `recorder.start(100)`으로 조각을 받고, 비어 있지 않은 첫 조각이 오면 `onStart`와 3초 타이머를 시작한다. 그 전에 받은 조각도 결과에 넣는다.
   - 시작 뒤 `eventTimeoutMs` 안에 첫 조각이 없으면 `failed`다. 중지 요청 뒤 `eventTimeoutMs` 안에 `stop` 이벤트가 없어도 `failed`다.
   - 첫 조각 전의 `stop()`은 `cancelled`다.
+  - 중지 요청이나 3초 상한 뒤 `VOICE.tailMs`(100)를 더 받고 recorder와 트랙을 끈다. Chrome은 덜 찬 마지막 묶음(최대 60ms)을 버린다 (구현 중 측정). `eventTimeoutMs`는 recorder를 끈 때부터 센다. 더 받는 동안의 `stop()`은 무시하고, 취소·화면 숨김·트랙 `ended`는 바로 끝낸다.
   - 중지할 때 트랙 `readyState`가 이미 `ended`면 부분 녹음을 버리고 `failed`다.
   - 스트림을 받은 뒤에는 첫 조각 전이라도 `visibilitychange`로 `page.hidden`이 되면 `cancelled`다. 권한을 기다리는 동안에는 이 이벤트로 끝내지 않고(권한 창이 화면을 가릴 수 있다), 허용됐을 때 `page.hidden`이면 스트림을 끄고 `cancelled`로 끝낸다.
   - 첫 조각이 오면 대기 타이머를 지운다. 뒤의 조각은 3초 상한이나 종료 대기 기한을 늘리지 않는다. 끝난 뒤의 늦은 조각은 `onStart`나 타이머를 만들지 않는다.
@@ -124,6 +125,8 @@ eventTimeoutMs: number;
 | 빈 조각만 옴 / 1999ms / 2000ms | `onStart` 0회 / 미확정 / `failed` |
 | 중지 뒤 `stop` 이벤트 없음 1999ms / 2000ms | 미확정 / `failed`, 늦은 이벤트 무시 |
 | 첫 조각 전 `stop()` | `cancelled`, 트랙 정지 |
+| 중지 / 3초 상한 뒤 99ms / 100ms | recorder와 트랙 켜져 있음 / 둘 다 꺼짐, `stop` 이벤트 뒤 `recorded` |
+| 더 받는 100ms 동안 `stop()` / 취소 / 숨김 / 트랙 `ended` | 기한 그대로 / `cancelled` / `cancelled` / `failed`, 뒤의 셋은 트랙 바로 정지 |
 | 트랙이 `ended`인데 이벤트 전 중지 / 3초 상한 | 둘 다 `failed` |
 | `start` 뒤 첫 조각 전 숨김 / 녹음 중 숨김, 이어서 늦은 조각과 `stop` | `cancelled`, 트랙 정지, `onStart` 추가 0회, 타이머 0개 |
 | 첫 조각 1999ms, 다음 조각 2001ms | 정상 녹음, 첫 조각부터 3000ms에 종료 |
