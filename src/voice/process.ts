@@ -6,6 +6,7 @@ import type { VoiceClip } from './clip';
 export interface ProcessOptions {
   windowMs: number;
   silentRms: number;
+  referenceRank: number;
   trimRatio: number;
   padBeforeMs: number;
   padAfterMs: number;
@@ -45,7 +46,10 @@ export function processVoice(
   const loudest = windows.reduce((max, w) => Math.max(max, w.rms), 0);
   if (loudest === 0 || loudest < opts.silentRms) return null;
 
-  const speech = windows.filter((w) => w.rms >= loudest * opts.trimRatio);
+  // 소리가 referenceRank개 구간보다 짧으면 그 순위의 값은 무음이다. 그때는 가장 큰 구간을 쓴다
+  const ranked = windows.map((w) => w.rms).sort((a, b) => b - a)[opts.referenceRank - 1] ?? 0;
+  const reference = ranked < opts.silentRms ? loudest : ranked;
+  const speech = windows.filter((w) => w.rms >= reference * opts.trimRatio);
   const from = Math.max(0, speech[0]!.start - toSamples(opts.padBeforeMs));
   const to = Math.min(mono.length, speech[speech.length - 1]!.end + toSamples(opts.padAfterMs));
   const samples = new Float32Array(mono.subarray(from, to));

@@ -91,6 +91,23 @@ describe('앞뒤 자르기', () => {
     expect(must([input]).samples).toHaveLength(input.length);
   });
 
+  it.each([
+    ['마지막 샘플 하나만 1', 48000, 48001, 1],
+    ['0.9짜리 20ms 잡음', 43200, 44160, 0.9],
+  ])('끝의 짧고 큰 잡음(%s)에 앞의 작은 소리가 잘리지 않는다', (_name, from, to, level) => {
+    const voice = tone(0.5, 0.02 / Math.SQRT2, 200);
+    const input = new Float32Array(48001);
+    input.set(voice, 4800);
+    input.fill(level, from, to);
+    const { samples } = must([input]);
+    // 여유 100ms가 원본의 맨 앞까지 닿아 위치가 그대로다
+    expect(samples).toHaveLength(input.length);
+    const kept = samples.slice(4800, 28800);
+    const gain = peakOf(kept) / peakOf(voice);
+    expect(gain).toBeGreaterThan(0);
+    expect(kept.every((v, i) => Math.abs(v / gain - voice[i]!) < 1e-6)).toBe(true);
+  });
+
   it('소리 사이의 쉼은 그대로 둔다', () => {
     const { samples } = must([join(tone(0.2, 0.2), silence(0.5), tone(0.2, 0.2))]);
     expect(samples).toHaveLength(at(0.9));
