@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import type Phaser from 'phaser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SOUND } from '../../src/config';
+import { fxLevel } from '../../src/view/fx/fxLevels';
 import {
   Sfx,
   customVoiceKey,
@@ -380,6 +381,52 @@ describe('playVoice', () => {
     expect(sounds[1]!.destroy).not.toHaveBeenCalled();
   });
 
+  /** voice1을 줄이는 중에 voice2가 나는 상태 */
+  function fading() {
+    const fake = setup();
+    fake.sfx.playVoice('voice1');
+    fake.sfx.playVoice('voice2');
+    const [old, current] = fake.sounds;
+    const listeners = () =>
+      ['pause', 'shutdown'].reduce((sum, name) => sum + fake.events.listenerCount(name), 0);
+    return { ...fake, old: old!, current: current!, tween: fake.tweens[0]!, listeners };
+  }
+
+  it.each(['resume', 'shutdown'])(
+    '줄이는 중에 일시정지하면 앞 목소리만 바로 치우고, 이어서 %s가 와도 한 번뿐',
+    (next) => {
+      const { events, old, current, tween, listeners } = fading();
+      events.emit('pause');
+      expect(old.stop).toHaveBeenCalledOnce();
+      expect(old.destroy).toHaveBeenCalledOnce();
+      expect(tween.remove).toHaveBeenCalledOnce();
+      expect(listeners()).toBe(0);
+      events.emit(next);
+      tween.onComplete(); // 늦게 불려도 다시 치우지 않는다
+      expect(old.stop).toHaveBeenCalledOnce();
+      expect(old.destroy).toHaveBeenCalledOnce();
+      expect(current.stop).not.toHaveBeenCalled();
+      expect(current.destroy).not.toHaveBeenCalled();
+    },
+  );
+
+  it('줄이던 목소리가 먼저 끝난 뒤 일시정지해도 다시 치우지 않는다', () => {
+    const { events, old, current, tween, listeners } = fading();
+    old.emit('complete');
+    events.emit('pause');
+    expect(old.destroy).toHaveBeenCalledOnce();
+    expect(tween.remove).toHaveBeenCalledOnce();
+    expect(listeners()).toBe(0);
+    expect(current.stop).not.toHaveBeenCalled();
+  });
+
+  it('줄이는 중이 아니면 일시정지해도 나는 목소리를 끝까지 둔다', () => {
+    const { events, sounds, sfx } = setup();
+    sfx.playVoice('voice1');
+    events.emit('pause');
+    expect(sounds[0]!.stop).not.toHaveBeenCalled();
+  });
+
   it('같은 이름을 minGapMs 안에 다시 부르면 한 번만 내고 판정은 같다', () => {
     const { cache, tweens, time, sfx, played } = setup();
     setCustomVoice(cache, 'voice1', buffer);
@@ -410,5 +457,35 @@ describe('playVoice', () => {
     const custom = [2, 3, 4, 5].map((level) => sfx.playVoice(voiceFor(level)!));
     expect(custom).toEqual([true, false, true, false]);
     expect(played()).toEqual(['custom-voice1', 'sfx-voice2', 'custom-voice3', 'sfx-voice4']);
+  });
+});
+
+describe('playChain: 소리 결과가 문구까지 이어진다', () => {
+  afterEach(() => setup().sfx.setMuted(false));
+
+  it.each<[string, VoiceName[], boolean, number, string[], string]>([
+    ['voice4만, 실패', ['voice4'], false, 5, ['sfx-voice4'], '사랑해!!!'],
+    ['voice4만, 실패', ['voice4'], false, 6, ['sfx-voice4'], '사랑해!!!'],
+    ['voice1·4, 실패', ['voice1', 'voice4'], false, 5, ['sfx-voice4'], '사랑해!!!'],
+    ['voice1·4, 실패', ['voice1', 'voice4'], false, 6, [], '6-Combo!'],
+    ['voice4만, 효과음 끔', ['voice4'], true, 5, [], '5-Combo!'],
+    ['voice4만, 효과음 끔', ['voice4'], true, 6, [], '6-Combo!'],
+  ])('%s %s (끔 %s) %i연쇄', (_label, saved, mute, level, voices, praise) => {
+    const { cache, results, play, time, sfx } = setup();
+    for (const name of saved) setCustomVoice(cache, name, {} as AudioBuffer);
+    results.set('custom-voice4', false);
+    sfx.setMuted(mute);
+    // 실제 연쇄처럼 5단계부터 차례로. 마지막 단계에서 난 소리와 문구를 본다
+    let customVoice = false;
+    for (let lv = 5; lv <= level; lv++) {
+      play.mockClear();
+      time.now += SOUND.minGapMs;
+      customVoice = sfx.playChain(lv);
+    }
+    const heard = play.mock.calls
+      .map(([key]) => key)
+      .filter((key) => key !== 'sfx-match' && !results.has(key));
+    expect(heard).toEqual(voices);
+    expect(fxLevel(level, { customVoice }).praise).toBe(praise);
   });
 });

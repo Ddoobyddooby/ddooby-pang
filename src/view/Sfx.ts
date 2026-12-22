@@ -103,6 +103,18 @@ export class Sfx {
     return false;
   }
 
+  /**
+   * 연쇄 한 단계(1부터)의 match 소리와 칭찬 목소리를 내고, 문구를 "N-Combo!"로 할지 돌려준다 (V3-A7).
+   * 녹음 재생이 실패하면 기본 음성·기존 문구가 되므로 문구보다 소리를 먼저 낸다
+   */
+  playChain(level: number): boolean {
+    this.play('match', { level });
+    const anyCustom = hasAnyCustomVoice(this.scene.cache.audio);
+    const voice = voiceFor(level, { anyCustom });
+    const customVoice = voice !== null && this.playVoice(voice);
+    return level > FX.maxLevel ? anyCustom : customVoice;
+  }
+
   /** 같은 소리를 minGapMs 안에 다시 불렀으면 true. 아니면 지금 시각을 적어 둔다 */
   private tooSoon(name: SfxName): boolean {
     const { now } = this.scene.time;
@@ -135,14 +147,21 @@ export class Sfx {
     return true;
   }
 
-  /** 나는 중인 목소리를 줄여 멈춘다. 다 줄었거나, 먼저 끝났거나, 씬이 끝나면 치운다 */
+  /**
+   * 나는 중인 목소리를 줄여 멈춘다. 다 줄었거나, 먼저 끝났거나, 씬이 멈추거나 끝나면 치운다.
+   * 일시정지는 트윈만 멈추고 소리는 계속 나므로, 줄다 만 목소리가 새 목소리와 겹치지 않게 바로 끊는다
+   */
   private fadeOutVoice(): void {
     const sound = this.voice;
     if (!sound) return;
     this.voice = null;
     const { tweens, events } = this.scene;
+    let ended = false;
     const end = (): void => {
+      if (ended) return;
+      ended = true;
       tween.remove(); // 치운 소리의 볼륨을 트윈이 건드리지 않게
+      events.off('pause', end);
       events.off('shutdown', end);
       sound.stop();
       sound.destroy();
@@ -155,6 +174,7 @@ export class Sfx {
     });
     sound.removeAllListeners('complete');
     sound.once('complete', end);
+    events.once('pause', end);
     events.once('shutdown', end);
   }
 
