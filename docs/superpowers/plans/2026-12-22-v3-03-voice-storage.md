@@ -38,8 +38,8 @@ export interface VoiceData {
   broken: VoiceSlot[];
 }
 export interface VoiceStore {
-  /** 예외를 던지지 않는다. 열 수 없으면 { enabled: true, clips: {}, broken: [] } */
-  load(): Promise<VoiceData>;
+  /** 예외를 던지지 않는다. 비어 있으면 { enabled: true, clips: {}, broken: [] }, 읽지 못하면 null */
+  load(): Promise<VoiceData | null>;
   /** 아래는 모두 트랜잭션이 끝났으면 true, 실패하면 false (예외 없음, 직전 저장 유지) */
   save(slot: VoiceSlot, clip: VoiceClip): Promise<boolean>;
   remove(slot: VoiceSlot): Promise<boolean>;
@@ -56,11 +56,13 @@ export class IndexedDbVoiceStore implements VoiceStore {
 - DB `ddooby-pang-voice` 버전 1, 저장소 `voices`(키 = `VoiceSlot`, 값 = `{ version: 1, sampleRate, samples }`)와 `settings`(키 `enabled`).
 - 성공은 요청의 `success`가 아니라 트랜잭션의 `complete`로 정한다. `abort`·`error`는 실패다.
 - `open`이 `blocked`이거나 3초 안에 끝나지 않으면 실패로 본다. 늦게 열린 연결은 닫는다.
+- 요청 도중 예외가 나면 트랜잭션을 `abort`한다. 일부만 지워지거나 일부만 읽힌 결과를 내보내지 않는다.
 - `removeAll`은 한 트랜잭션에서 네 단계를 지우고 `enabled`는 유지한다.
-- `parseClip`: `version` 1, `sampleRate` 8000~96000 정수, `samples`는 `Float32Array`, 길이 1 ~ `sampleRate × 4`, 모든 값이 유한하고 절댓값 1 이하. 저장 전에도 같은 검사를 한다.
+- `parseClip`: `version` 1, `sampleRate` 8000~96000 정수, `samples`는 `Float32Array`, 길이 1 ~ `sampleRate × 6` (V3-02에서 첫 소리를 기다린 최대 2초와 녹음 3초가 모두 남는 경우까지), 모든 값이 유한하고 절댓값 1 이하. 저장 전에도 같은 검사를 한다.
+- 저장할 때 `samples.slice()`로 복사해 잘라 낸 앞뒤 소리가 원본 배열과 함께 저장되지 않게 한다.
 - 손상된 값은 지우지 않고 `broken`으로 알린다.
 
-- [ ] **1-1.** `parseClip` 테스트: 정상 1건과 위 조건을 하나씩 어긴 값, `null`, 문자열. 저장소 테스트: `factory` 없음, `open` 예외·`error`·`blocked`·무응답 → `load`는 기본값, 쓰기는 `false`. 최소한의 가짜 `IDBFactory`로 `complete`면 `true`, 요청 `success` 뒤 `abort`면 `false`를 확인한다. 실제 읽고 쓰기는 Task 3의 브라우저에서 본다.
+- [ ] **1-1.** `parseClip` 테스트: 정상 1건과 위 조건을 하나씩 어긴 값, `null`, 문자열. 저장소 테스트: `factory` 없음, `open` 예외·`error`·`blocked`·무응답 → `load`는 `null`, 쓰기는 `false`. 전체 삭제·읽기 도중 예외 → `abort` 호출, `false`·`null`. 큰 배열의 `subarray` 저장 → 저장된 버퍼 크기가 그 구간과 같음. 최소한의 가짜 `IDBFactory`로 `complete`면 `true`, 요청 `success` 뒤 `abort`면 `false`를 확인한다. 실제 읽고 쓰기는 Task 3의 브라우저에서 본다.
 - [ ] **1-2.** 실패 확인 → 구현 → 통과. 커밋 `[feat] V3-03 목소리 저장소 (IndexedDB)`
 
 ### Task 2: 저장과 재생 연결
@@ -72,6 +74,8 @@ export class CustomVoices {
   /** apply: 재생 캐시를 바꾼다. null이면 기본 음성. 실패하면 false */
   constructor(store: VoiceStore, apply: (slot: VoiceSlot, clip: VoiceClip | null) => boolean);
   load(): Promise<void>;
+  /** 저장된 상태를 읽었는지. false면 저장·삭제·끄기를 할 수 없다 */
+  get ready(): boolean;
   get enabled(): boolean;
   get broken(): readonly VoiceSlot[];
   clip(slot: VoiceSlot): VoiceClip | null;
@@ -85,10 +89,13 @@ export function getCustomVoices(registry: Phaser.Data.DataManager): CustomVoices
 ```
 
 - `load`를 포함한 모든 작업은 부른 순서대로 하나씩 처리한다.
+- `load`가 `null`이면 아무것도 적용하지 않는다. 다음 작업 때 먼저 다시 읽고, 그래도 `null`이면 그 작업은 `false`다 (꺼 둔 목소리가 갑자기 나오지 않게).
+- `save`는 부른 순간의 소리를 복사해 두고, `clip()`은 복사본을 준다.
+- 저장은 됐는데 `apply`가 실패하거나 예외를 던지면 `save`는 `true`다. 그 단계는 `apply(slot, null)`로 옛 소리를 지우고 `broken`에 넣는다. 다른 단계와 다음 작업은 계속한다.
 - 저장소가 `true`를 준 뒤에만 메모리 상태와 재생 캐시를 바꾼다. `false`면 둘 다 그대로다.
 - 사용을 끄면 네 단계 모두 `apply(slot, null)`이고 녹음은 남는다. 꺼진 동안 저장하면 저장만 하고 적용하지 않는다. 다시 켜면 남아 있는 녹음을 적용한다.
 - 저장에 성공하거나 삭제하면 그 단계를 `broken`에서 뺀다.
-- `BootScene`: `apply`는 `game.sound`의 `context`로 `toAudioBuffer`를 만들어 `setCustomVoice`를 부른다. `context`가 없거나 예외가 나면 `false`다. `void voices.load()`로 부르고 시작 화면은 기다리지 않는다.
+- `BootScene`: `apply`는 `game.sound`의 `context`로 `toAudioBuffer`를 만들어 `setCustomVoice`를 부른다. `context`가 없거나 예외가 나면 `false`다. `null`(지우기)은 `context` 없이도 된다. `void voices.load()`로 부르고 시작 화면은 기다리지 않는다.
 - DEV에서만 `window.__voices`로 `CustomVoices`를 연다 (`Music`의 `__music`과 같은 방식).
 
 - [ ] **2-1.** 가짜 저장소로 테스트한다.
@@ -104,6 +111,11 @@ export function getCustomVoices(registry: Phaser.Data.DataManager): CustomVoices
 | 끈 상태에서 `save` | 저장됨, 적용 안 됨 |
 | `remove` / `removeAll` 성공, 실패 | 한 단계 / 네 단계 기본값, 실패면 그대로 |
 | 끄기·켜기 저장 실패 | `enabled`와 적용 상태 그대로 |
+| 첫 `load`가 `null`, 저장된 상태는 꺼짐 + A → `save(B)` | 다시 읽은 뒤 저장, 꺼진 상태라 적용 0개 |
+| `load`가 계속 `null` | `ready`는 `false`, 모든 쓰기 `false`, 적용 0개 |
+| A 재생 중 B 저장 성공, `apply(B)`만 `false` / 예외 | `true`, 그 단계는 기본 음성이고 `broken`, 다른 단계 유지 |
+| A 저장 → 끄기 → 전체 삭제 → B 저장(다른 단계) → 켜기를 기다리지 않고 호출 | 꺼진 동안 적용 0개, 최종 B만. 전체 삭제만 실패하면 A와 B |
+| `save` 직후 입력 배열 변경, `clip()` 결과 변경 | 저장·메모리 값 불변 |
 | `broken` 단계 | 적용 안 됨, 나머지는 적용, 새로 저장하면 `broken`에서 빠짐 |
 
 - [ ] **2-2.** 실패 확인 → 구현 → 통과. 커밋 `[feat] V3-03 저장한 목소리 불러오기와 적용`
@@ -132,3 +144,9 @@ export function getCustomVoices(registry: Phaser.Data.DataManager): CustomVoices
 | 저장 전후 진행 저장값(`localStorage`)과 네트워크 | 저장값 같음, 녹음을 보내는 요청 0건 |
 
 이 PC에는 JDK 21이 없어 APK 빌드와 실제 백업 제외는 확인하지 못한다. 폴더 경로를 포함해 V3-06에서 확인한다.
+
+## 두 태스크 합치기
+
+- main에는 V3-02를 먼저 반영하고, V3-03을 그 위로 rebase한다. rebase 전에 두 브랜치의 `src/voice/clip.ts`가 같은지 `git rev-parse <브랜치>:src/voice/clip.ts`로 대조한다.
+- rebase한 뒤 `claude-2`가 `tests/voice/clipRoundTrip.test.ts`를 넣는다. 44100Hz와 48000Hz 합성음, 무음 없는 5초 소리를 `processVoice` → `parseClip`에 통과시켜 거절되지 않고 샘플·길이·`sampleRate`가 같은지 본다. 커밋 `[test] V3-03 보정 결과 저장 왕복`.
+- 넣지 않은 제안: `?voice` 창의 직접 적용과 늦은 복원의 경합. 개발용 임시 창이고 V3-05에서 `CustomVoices`를 쓰는 정식 화면으로 바뀐다.
