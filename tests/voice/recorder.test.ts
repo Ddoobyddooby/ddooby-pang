@@ -92,6 +92,8 @@ function fakeMic() {
 }
 
 const flush = () => vi.advanceTimersByTimeAsync(0);
+/** 중지 요청 뒤 더 받는 시간을 보낸다. 이때 recorder와 마이크가 꺼진다 */
+const passTail = () => vi.advanceTimersByTimeAsync(VOICE.tailMs);
 const domError = (name: string) => new DOMException('', name);
 
 /** 끝났는지 기다리지 않고 볼 수 있게 결과를 담아 둔다 */
@@ -163,6 +165,7 @@ it('형식을 넘기지 않고, blob의 형식은 recorder.mimeType이다', asyn
   expect(recorder.options).toBeUndefined();
   expect(onStart).toHaveBeenCalledTimes(1);
   recording.stop();
+  await passTail();
   recorder.data('a');
   recorder.end();
   await flush();
@@ -172,6 +175,7 @@ it('형식을 넘기지 않고, blob의 형식은 recorder.mimeType이다', asyn
 it('stop 뒤 recorder.mimeType이 비어도 조각의 형식을 남긴다', async () => {
   const { recording, recorder, box } = await beginRecording();
   recording.stop();
+  await passTail();
   recorder.mimeType = '';
   recorder.data('a', 'audio/webm');
   recorder.end();
@@ -219,6 +223,7 @@ describe('종료', () => {
     recorder.data('a');
     recorder.data('b');
     recording.stop();
+    await passTail();
     recorder.end();
     await flush();
     expect(await textOf(box.outcome)).toBe('0ab');
@@ -229,7 +234,7 @@ describe('종료', () => {
     const { recording, recorder, box } = await beginRecording();
     recorder.data('a');
     recording.stop();
-    await flush();
+    await passTail();
     expect(box.outcome).toBeNull();
     recorder.data('b');
     await flush();
@@ -241,7 +246,7 @@ describe('종료', () => {
 
   it('3000ms에 자동 종료', async () => {
     const { recorder, stream, box } = await beginRecording();
-    await vi.advanceTimersByTimeAsync(2999);
+    await vi.advanceTimersByTimeAsync(3099);
     expect(recorder.stop).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(recorder.stop).toHaveBeenCalledTimes(1);
@@ -256,7 +261,7 @@ describe('종료', () => {
     const { recording, recorder, stream, box } = await beginRecording();
     if (how === '수동 중지') recording.stop();
     else await vi.advanceTimersByTimeAsync(3000);
-    await flush();
+    await passTail();
     expectTracksStopped(stream);
     expect(vi.getTimerCount()).toBe(1); // stop 이벤트를 기다리는 기한
     expect(box.outcome).toBeNull();
@@ -276,7 +281,7 @@ describe('종료', () => {
     const recorder = FakeRecorder.all[0]!;
     recorder.data('0');
     expect(onStart).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(2999);
+    await vi.advanceTimersByTimeAsync(3099);
     expect(recorder.stop).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(recorder.stop).toHaveBeenCalledTimes(1);
@@ -293,6 +298,7 @@ describe('종료', () => {
       await vi.advanceTimersByTimeAsync(3000);
       recording.stop();
     }
+    await passTail();
     recorder.data('a');
     recorder.end();
     await flush();
@@ -351,6 +357,7 @@ describe('취소', () => {
   it('stop() 뒤 이벤트 전에 cancel() → 바로 끝나고 늦은 데이터는 버린다', async () => {
     const { recording, recorder, stream, box } = await beginRecording();
     recording.stop();
+    await passTail();
     recording.cancel();
     await flush();
     expect(box.outcome).toEqual({ kind: 'cancelled' });
@@ -432,7 +439,7 @@ describe('녹음 중 오류', () => {
     const { recording, stream, box } = await beginRecording();
     FakeRecorder.failOn = 'stop';
     recording.stop();
-    await flush();
+    await passTail();
     expect(box.outcome).toEqual({ kind: 'error', error: 'failed' });
     expectReleased(stream);
   });
@@ -445,7 +452,7 @@ describe('첫 조각', () => {
     expect(onStart).not.toHaveBeenCalled();
     recorder.data('0');
     expect(onStart).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(2999);
+    await vi.advanceTimersByTimeAsync(3099);
     recorder.data('1');
     expect(recorder.stop).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
@@ -477,7 +484,7 @@ describe('첫 조각', () => {
     recorder.data('0');
     await vi.advanceTimersByTimeAsync(2);
     recorder.data('1');
-    await vi.advanceTimersByTimeAsync(2997);
+    await vi.advanceTimersByTimeAsync(3097);
     expect(recorder.stop).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(recorder.stop).toHaveBeenCalledTimes(1);
@@ -503,6 +510,7 @@ describe('끝나지 않는 녹음', () => {
   it('중지 뒤 stop 이벤트가 없으면 2000ms에 failed, 늦은 이벤트는 무시', async () => {
     const { recording, recorder, stream, box } = await beginRecording();
     recording.stop();
+    await passTail();
     await vi.advanceTimersByTimeAsync(1999);
     expect(box.outcome).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
@@ -525,6 +533,7 @@ describe('끝나지 않는 녹음', () => {
     const recorder = FakeRecorder.all[0]!;
     recorder.data('0');
     expect(vi.getTimerCount()).toBe(1);
+    await passTail();
     await vi.advanceTimersByTimeAsync(1999);
     recorder.data('1');
     await flush();
@@ -540,6 +549,55 @@ describe('끝나지 않는 녹음', () => {
     if (how === '수동 중지') recording.stop();
     else await vi.advanceTimersByTimeAsync(3000);
     recorder.data('1');
+    recorder.end();
+    await flush();
+    expect(box.outcome).toEqual(FAILED);
+    expectReleased(stream);
+  });
+});
+
+describe('끝소리를 더 받는 100ms', () => {
+  it.each(['수동 중지', '3000ms 상한'])('%s 뒤 99ms까지 켜져 있고 100ms에 꺼진다', async (how) => {
+    const { recording, recorder, stream, box } = await beginRecording();
+    if (how === '수동 중지') recording.stop();
+    else await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(50);
+    recording.stop(); // 다시 눌러도 기한은 그대로
+    await vi.advanceTimersByTimeAsync(49);
+    recorder.data('1');
+    expect(recorder.stop).not.toHaveBeenCalled();
+    for (const track of stream.tracks) expect(track.stop).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(recorder.stop).toHaveBeenCalledTimes(1);
+    expectTracksStopped(stream);
+    expect(box.outcome).toBeNull();
+    recorder.end();
+    await flush();
+    expect(await textOf(box.outcome)).toBe('01');
+    expectReleased(stream);
+  });
+
+  it.each<[string, (s: Awaited<ReturnType<typeof beginRecording>>) => void, RecordOutcome]>([
+    ['취소', (s) => s.recording.cancel(), CANCELLED],
+    ['숨김', () => page.show(false), CANCELLED],
+    ['트랙 ended', (s) => s.stream.tracks[0]!.dispatchEvent(new Event('ended')), FAILED],
+  ])('%s은 바로 끝낸다', async (_name, act, outcome) => {
+    const s = await beginRecording();
+    s.recording.stop();
+    await vi.advanceTimersByTimeAsync(50);
+    act(s);
+    expectReleased(s.stream);
+    s.recorder.data('늦음');
+    s.recorder.end();
+    await flush();
+    expect(s.box.outcome).toEqual(outcome);
+  });
+
+  it('그동안 이벤트 없이 끊긴 트랙도 failed', async () => {
+    const { recording, recorder, stream, box } = await beginRecording();
+    recording.stop();
+    stream.tracks[0]!.readyState = 'ended';
+    await passTail();
     recorder.end();
     await flush();
     expect(box.outcome).toEqual(FAILED);
@@ -581,6 +639,7 @@ describe('화면 이탈', () => {
     recorder.data('0');
     expect(onStart).toHaveBeenCalledTimes(1);
     recording.stop();
+    await passTail();
     recorder.end();
     await flush();
     expect(await textOf(box.outcome)).toBe('0');

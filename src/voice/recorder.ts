@@ -34,6 +34,8 @@ export function startRecording(
   deps: RecorderDeps,
   opts: {
     maxMs: number;
+    /** 중지 요청이나 상한 뒤 끝소리를 더 받는 시간 */
+    tailMs: number;
     /** 첫 조각, 그리고 중지 뒤 stop 이벤트를 기다리는 기한 */
     eventTimeoutMs: number;
     /** 첫 소리가 들어왔을 때 한 번. 이때부터 maxMs를 센다 */
@@ -44,9 +46,12 @@ export function startRecording(
   const chunks: Blob[] = [];
   let stream: MediaStream | undefined;
   let recorder: MediaRecorder | undefined;
-  /** 첫 조각 기한 → 녹음 상한 → stop 이벤트 기한. 언제나 하나만 돈다 */
+  /** 첫 조각 기한 → 녹음 상한 → 끝소리 여유 → stop 이벤트 기한. 언제나 하나만 돈다 */
   let timer: ReturnType<typeof setTimeout> | undefined;
   let started = false;
+  /** 중지를 요청했다. tailMs 뒤에 recorder를 멈춘다 */
+  let ending = false;
+  /** recorder.stop()을 불렀다 */
   let stopRequested = false;
   let settled = false;
   let resolveDone!: (outcome: RecordOutcome) => void;
@@ -96,11 +101,20 @@ export function startRecording(
 
   const cancel = (): void => finish({ kind: 'cancelled' });
 
+  /** 끊긴 마이크의 ended 이벤트는 늦을 수 있어 직접 본다 */
+  const micLost = (): boolean =>
+    stream?.getTracks().some((track) => track.readyState === 'ended') ?? false;
+
   const stop = (): void => {
-    if (settled || stopRequested) return;
+    if (settled || ending) return;
     if (!started) return cancel(); // 아직 권한이나 첫 소리를 기다리는 중
-    // 끊긴 마이크의 ended 이벤트가 늦을 수 있다. 부분 녹음은 버린다
-    if (stream?.getTracks().some((track) => track.readyState === 'ended')) return fail();
+    if (micLost()) return fail(); // 부분 녹음은 버린다
+    ending = true;
+    setTimer(halt, opts.tailMs);
+  };
+
+  const halt = (): void => {
+    if (micLost()) return fail();
     try {
       shutDown(); // 결과는 마지막 조각 뒤에 오는 stop 이벤트에서 정한다
       if (!settled) setTimer(fail, opts.eventTimeoutMs);

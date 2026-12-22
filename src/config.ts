@@ -683,6 +683,8 @@ export const SOUND = {
 export const VOICE = {
   /** 녹음 상한 (ms). 권한과 첫 소리를 기다린 시간은 넣지 않는다 */
   maxMs: 3000,
+  /** 중지 요청이나 상한 뒤 더 받는 시간. Chrome은 덜 찬 마지막 묶음(최대 60ms)을 버린다 */
+  tailMs: 100,
   /** 첫 소리나 녹음기의 종료 알림이 이 시간 안에 오지 않으면 실패로 끝낸다 */
   eventTimeoutMs: 2000,
   /** 무음 제거와 음량 보정 (V3-02, voice/process.ts) */
