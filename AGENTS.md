@@ -72,7 +72,7 @@ Codex 메인은 담당 구현 탭에 결함 재현·테스트 추가·리뷰 지
 - 의존 방향: `scenes → view/modes → core`, `scenes → data/storage`, `scenes → online/replay`. core는 아무것도 의존하지 않는다 (ESLint가 검사한다).
 - `src/replay/`는 서버 번들(`supabase/functions/_shared/replay.js`)에 들어가는 순수 TS다. `core`·`modes`에만 의존하고 Phaser, DOM, 네트워크, 외부 패키지를 쓰지 않는다.
 - `src/online/`은 Supabase 연결만 맡는다. Phaser와 다른 게임 계층(core·view·scenes·modes·data·storage·config)을 import하지 않는다. 예외는 `replay/coreVersion`뿐이다.
-- `src/voice/`는 마이크 녹음과 디코딩만 맡는다. Phaser와 다른 게임 계층을 import하지 않는다. 녹음 데이터는 기기 밖으로 보내지 않는다.
+- `src/voice/`는 마이크 녹음·디코딩·보정과 목소리 데이터 형식(`clip.ts`)만 맡는다. Phaser와 다른 게임 계층을 import하지 않는다 (`scenes`·`storage`·`dev`가 불러 쓴다). 녹음 데이터는 기기 밖으로 보내지 않는다.
 - `src/dev/`는 개발 전용 도구다. `main.ts`만 불러 쓴다.
 - `supabase/functions/_shared/`는 `npm run server:shared`가 만든다. 직접 고치지 않는다. 닉네임 규칙·금칙어(`src/online/nicknameRules.ts`·`bannedWords.ts`)나 `src/replay/`를 고치면 다시 묶어 같이 커밋한다 (CI가 `server:shared:check`로 대조).
 - 키: `.env.local`(커밋 안 함)에는 Supabase publishable key만 둔다. secret·service_role 키를 파일·채팅·코드에 남기지 않는다. 원격 DB 적용·Edge Function 배포는 사용자 확인을 받은 뒤에만 한다 (`supabase/README.md`).
