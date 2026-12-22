@@ -56,6 +56,8 @@ export class IndexedDbVoiceStore implements VoiceStore {
 - DB `ddooby-pang-voice` 버전 1, 저장소 `voices`(키 = `VoiceSlot`, 값 = `{ version: 1, sampleRate, samples }`)와 `settings`(키 `enabled`).
 - 성공은 요청의 `success`가 아니라 트랜잭션의 `complete`로 정한다. `abort`·`error`는 실패다.
 - `open`이 `blocked`이거나 3초 안에 끝나지 않으면 실패로 본다. 늦게 열린 연결은 닫는다.
+- 트랜잭션도 3초 안에 끝나지 않으면 `abort()`를 부르고, 결과는 그 뒤에 오는 `abort`나 `complete` 이벤트로 정한다. 시간만 보고 실패로 정하지 않는다 (늦게 저장되면 저장소와 재생이 어긋난다).
+- `enabled`는 값이 없거나 `true`일 때만 켜짐이다. 손상된 값은 꺼짐으로 읽는다.
 - 요청 도중 예외가 나면 트랜잭션을 `abort`한다. 일부만 지워지거나 일부만 읽힌 결과를 내보내지 않는다.
 - `removeAll`은 한 트랜잭션에서 네 단계를 지우고 `enabled`는 유지한다.
 - `parseClip`: `version` 1, `sampleRate` 8000~96000 정수, `samples`는 `Float32Array`, 길이 1 ~ `sampleRate × 6` (V3-02에서 첫 소리를 기다린 최대 2초와 녹음 3초가 모두 남는 경우까지), 모든 값이 유한하고 절댓값 1 이하. 저장 전에도 같은 검사를 한다.
@@ -96,6 +98,7 @@ export function getCustomVoices(registry: Phaser.Data.DataManager): CustomVoices
 - 사용을 끄면 네 단계 모두 `apply(slot, null)`이고 녹음은 남는다. 꺼진 동안 저장하면 저장만 하고 적용하지 않는다. 다시 켜면 남아 있는 녹음을 적용한다.
 - 저장에 성공하거나 삭제하면 그 단계를 `broken`에서 뺀다.
 - `BootScene`: `apply`는 `game.sound`의 `context`로 `toAudioBuffer`를 만들어 `setCustomVoice`를 부른다. `context`가 없거나 예외가 나면 `false`다. `null`(지우기)은 `context` 없이도 된다. `void voices.load()`로 부르고 시작 화면은 기다리지 않는다.
+- `MenuScene`에 들어올 때마다 기다리지 않고 `load()`를 다시 부른다. 이미 읽었으면 아무 일도 하지 않고, 시작 때 실패했으면 다시 읽는다.
 - DEV에서만 `window.__voices`로 `CustomVoices`를 연다 (`Music`의 `__music`과 같은 방식).
 
 - [ ] **2-1.** 가짜 저장소로 테스트한다.
