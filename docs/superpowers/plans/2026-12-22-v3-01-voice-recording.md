@@ -39,7 +39,6 @@
 // config.ts
 export const VOICE = {
   maxMs: 3000,
-  mimeTypes: ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'],
 } as const;
 
 // recorder.ts
@@ -58,13 +57,9 @@ export interface Recording {
   /** reject하지 않는다. 결과는 한 번만 */
   done: Promise<RecordOutcome>;
 }
-export function pickMimeType(
-  candidates: readonly string[],
-  isSupported: (type: string) => boolean,
-): string | undefined;
 export function startRecording(
   deps: RecorderDeps,
-  opts: { maxMs: number; mimeTypes: readonly string[]; onStart?: () => void },
+  opts: { maxMs: number; onStart?: () => void },
 ): Recording;
 export function decodeVoice(
   context: Pick<BaseAudioContext, 'decodeAudioData'>,
@@ -74,7 +69,7 @@ export function decodeVoice(
 
 동작 규칙:
 
-- `pickMimeType`은 지원하는 첫 후보, 없으면 `undefined`(브라우저 기본 형식으로 녹음). mp4를 먼저 두는 이유는 Safari다. Chrome에서 mp4 녹음이 디코딩되는지는 Task 3에서 확인하고, 실기기는 V3-06에서 본다.
+- 녹음 형식은 지정하지 않는다. 브라우저 기본 형식으로 녹음하고 결과 blob에 `recorder.mimeType`을 남긴다. Chrome 159에서 mp4를 지정하면 3초 녹음이 2.5~2.9초로 짧아져 처음 계획(mp4 우선)을 바꿨다 (2026-12-22). Safari 기본 형식의 녹음·디코딩은 V3-06에서 확인한다.
 - 오류 대응: `NotAllowedError`·`SecurityError` → `denied`, `NotFoundError` → `no-device`, 그 밖 → `failed`. `mediaDevices`나 `Recorder`가 없으면 `unsupported`(HTTPS가 아닌 주소 포함).
 - `onStart`는 `recorder.start()` 뒤 한 번 부르고, 상한 타이머도 그때 시작한다. 권한을 기다린 시간은 3초에 넣지 않는다.
 - 권한을 기다리는 중의 `stop()`은 `cancel()`과 같다. `cancel()`은 `done`을 바로 끝낸다. 끝난 뒤의 `stop()`·`cancel()`은 아무 일도 하지 않는다.
@@ -89,7 +84,7 @@ export function decodeVoice(
 
 | 테스트 | 기대 |
 |---|---|
-| 형식 선택: 첫 후보 지원 / 둘째만 지원 / 모두 미지원 | 첫 후보 / 둘째 / `undefined`이고 녹음은 시작됨 |
+| 녹음 형식 | `Recorder`에 형식을 넘기지 않고, blob의 형식은 `recorder.mimeType` |
 | `mediaDevices` 없음, `Recorder` 없음 | 각각 `{ kind: 'error', error: 'unsupported' }`, `getUserMedia` 호출 0회 |
 | `NotAllowedError` / `NotFoundError` / 그 밖 | `denied` / `no-device` / `failed` |
 | 녹음 뒤 `stop()` | `recorded`, 받은 조각이 모두 담긴 blob, 모든 트랙 `stop` 1회 |
@@ -111,7 +106,7 @@ export function decodeVoice(
 - [ ] **1-2.** `npx vitest run tests/voice` → 모듈이 없어 실패
 - [ ] **1-3.** `VOICE`, `recorder.ts`, ESLint 규칙을 구현한다
 - [ ] **1-4.** `npx vitest run tests/voice && npm run lint` → 통과
-- [ ] **1-5.** 커밋 `[feat] V3-01 녹음기: 형식 선택·권한 오류·마이크 해제`
+- [ ] **1-5.** 커밋 `[feat] V3-01 녹음기: 권한 오류·마이크 해제` (형식 선택은 뒤에 `[fix]` 커밋으로 뺀다)
 
 ### Task 2: 사용자 음성 재생과 기본 음성 전환
 
