@@ -105,7 +105,9 @@ export function startRecording(
       created.addEventListener('stop', () => {
         // 요청하지 않은 종료는 마이크가 끊긴 것이다 (트랙 ended보다 먼저 올 수 있다)
         if (!stopRequested) return fail();
-        const blob = new Blob(chunks, { type: created.mimeType });
+        // 형식을 지정하지 않으면 stop 뒤 mimeType이 빈 문자열로 돌아갈 수 있다. 조각의 형식을 먼저 쓴다
+        const type = chunks.find((chunk) => chunk.type)?.type ?? created.mimeType;
+        const blob = new Blob(chunks, { type });
         finish(blob.size > 0 ? { kind: 'recorded', blob } : { kind: 'error', error: 'empty' });
       });
       for (const track of granted.getTracks()) track.addEventListener('ended', fail);

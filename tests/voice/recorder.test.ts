@@ -25,7 +25,7 @@ class FakeRecorder extends EventTarget {
   static failOn: 'constructor' | 'start' | 'stop' | null = null;
 
   state: RecordingState = 'inactive';
-  readonly mimeType = 'audio/default';
+  mimeType = 'audio/default';
   start = vi.fn(() => {
     if (FakeRecorder.failOn === 'start') throw new Error('start');
     this.state = 'recording';
@@ -44,8 +44,9 @@ class FakeRecorder extends EventTarget {
     FakeRecorder.all.push(this);
   }
 
-  data(text: string): void {
-    this.dispatchEvent(Object.assign(new Event('dataavailable'), { data: new Blob([text]) }));
+  data(text: string, type = ''): void {
+    const data = new Blob([text], { type });
+    this.dispatchEvent(Object.assign(new Event('dataavailable'), { data }));
   }
   end(): void {
     this.state = 'inactive';
@@ -130,6 +131,16 @@ it('형식을 넘기지 않고, blob의 형식은 recorder.mimeType이다', asyn
   expect(box.outcome).toMatchObject({ blob: { type: recorder.mimeType } });
 });
 
+it('stop 뒤 recorder.mimeType이 비어도 조각의 형식을 남긴다', async () => {
+  const { recording, recorder, box } = await beginRecording();
+  recording.stop();
+  recorder.mimeType = '';
+  recorder.data('a', 'audio/webm');
+  recorder.end();
+  await flush();
+  expect(box.outcome).toMatchObject({ kind: 'recorded', blob: { type: 'audio/webm' } });
+});
+
 describe('시작하지 못하는 경우', () => {
   it.each(['mediaDevices', 'Recorder'] as const)('%s 없음 → unsupported', async (missing) => {
     const mic = fakeMic();
@@ -200,6 +211,20 @@ describe('종료', () => {
     recorder.end();
     await flush();
     expect(box.outcome?.kind).toBe('recorded');
+    expectReleased(stream);
+  });
+
+  it.each(['수동 중지', '3000ms 상한'])('%s: 마지막 이벤트 전에 마이크를 끈다', async (how) => {
+    const { recording, recorder, stream, box } = await beginRecording();
+    if (how === '수동 중지') recording.stop();
+    else await vi.advanceTimersByTimeAsync(3000);
+    await flush();
+    expectReleased(stream);
+    expect(box.outcome).toBeNull();
+    recorder.data('a');
+    recorder.end();
+    await flush();
+    expect(await textOf(box.outcome)).toBe('a');
     expectReleased(stream);
   });
 
