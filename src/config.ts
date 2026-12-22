@@ -683,8 +683,6 @@ export const SOUND = {
 export const VOICE = {
   /** 녹음 상한 (ms). 권한을 기다린 시간은 넣지 않는다 */
   maxMs: 3000,
-  /** 녹음 형식 후보. 지원하는 첫 형식을 쓴다 (Safari 때문에 mp4 먼저) */
-  mimeTypes: ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'],
 } as const;
 
 /**

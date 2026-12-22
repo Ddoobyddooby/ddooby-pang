@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VOICE } from '../../src/config';
 import {
   decodeVoice,
-  pickMimeType,
   startRecording,
   type RecorderDeps,
   type RecordOutcome,
@@ -23,14 +22,10 @@ class FakeStream {
 /** 이벤트를 저절로 내지 않는 가짜 recorder. 테스트가 data / end / fail로 직접 일으킨다 */
 class FakeRecorder extends EventTarget {
   static all: FakeRecorder[] = [];
-  static supported: readonly string[] = VOICE.mimeTypes;
   static failOn: 'constructor' | 'start' | 'stop' | null = null;
-  static isTypeSupported(type: string): boolean {
-    return FakeRecorder.supported.includes(type);
-  }
 
   state: RecordingState = 'inactive';
-  readonly mimeType: string;
+  readonly mimeType = 'audio/default';
   start = vi.fn(() => {
     if (FakeRecorder.failOn === 'start') throw new Error('start');
     this.state = 'recording';
@@ -46,7 +41,6 @@ class FakeRecorder extends EventTarget {
   ) {
     super();
     if (FakeRecorder.failOn === 'constructor') throw new Error('constructor');
-    this.mimeType = options?.mimeType ?? 'audio/default';
     FakeRecorder.all.push(this);
   }
 
@@ -115,7 +109,6 @@ const unhandled = vi.fn();
 beforeEach(() => {
   vi.useFakeTimers();
   FakeRecorder.all = [];
-  FakeRecorder.supported = VOICE.mimeTypes;
   FakeRecorder.failOn = null;
   unhandled.mockClear();
   process.on('unhandledRejection', unhandled);
@@ -126,31 +119,15 @@ afterEach(() => {
   process.off('unhandledRejection', unhandled);
 });
 
-describe('형식 선택', () => {
-  it('지원하는 첫 후보, 없으면 undefined', () => {
-    const [first, second] = VOICE.mimeTypes;
-    expect(pickMimeType(VOICE.mimeTypes, () => true)).toBe(first);
-    expect(pickMimeType(VOICE.mimeTypes, (t) => t === second)).toBe(second);
-    expect(pickMimeType(VOICE.mimeTypes, () => false)).toBeUndefined();
-  });
-
-  it('고른 형식으로 녹음하고 결과에도 남긴다', async () => {
-    const { recording, recorder, box } = await beginRecording();
-    expect(recorder.options).toEqual({ mimeType: VOICE.mimeTypes[0] });
-    recording.stop();
-    recorder.data('a');
-    recorder.end();
-    await flush();
-    expect(box.outcome).toMatchObject({ blob: { type: VOICE.mimeTypes[0] } });
-  });
-
-  it('모두 미지원이면 브라우저 기본 형식으로 시작한다', async () => {
-    FakeRecorder.supported = [];
-    const { recorder, onStart } = await beginRecording();
-    expect(recorder.options?.mimeType).toBeUndefined();
-    expect(recorder.start).toHaveBeenCalledTimes(1);
-    expect(onStart).toHaveBeenCalledTimes(1);
-  });
+it('형식을 넘기지 않고, blob의 형식은 recorder.mimeType이다', async () => {
+  const { recording, recorder, onStart, box } = await beginRecording();
+  expect(recorder.options).toBeUndefined();
+  expect(onStart).toHaveBeenCalledTimes(1);
+  recording.stop();
+  recorder.data('a');
+  recorder.end();
+  await flush();
+  expect(box.outcome).toMatchObject({ blob: { type: recorder.mimeType } });
 });
 
 describe('시작하지 못하는 경우', () => {

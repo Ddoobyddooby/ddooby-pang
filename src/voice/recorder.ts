@@ -19,14 +19,6 @@ export interface Recording {
   done: Promise<RecordOutcome>;
 }
 
-/** 지원하는 첫 후보. 없으면 undefined (브라우저 기본 형식으로 녹음) */
-export function pickMimeType(
-  candidates: readonly string[],
-  isSupported: (type: string) => boolean,
-): string | undefined {
-  return candidates.find(isSupported);
-}
-
 function permissionError(e: unknown): RecordError {
   const name = (e as { name?: unknown } | null)?.name;
   if (name === 'NotAllowedError' || name === 'SecurityError') return 'denied';
@@ -36,7 +28,7 @@ function permissionError(e: unknown): RecordError {
 /** 권한을 요청하고 녹음을 시작한다. 상태는 호출마다 따로라 앞 녹음의 늦은 응답이 다음 녹음에 닿지 않는다 */
 export function startRecording(
   deps: RecorderDeps,
-  opts: { maxMs: number; mimeTypes: readonly string[]; onStart?: () => void },
+  opts: { maxMs: number; onStart?: () => void },
 ): Recording {
   const { mediaDevices, Recorder } = deps;
   const chunks: Blob[] = [];
@@ -107,8 +99,7 @@ export function startRecording(
 
     stream = granted;
     try {
-      const mimeType = pickMimeType(opts.mimeTypes, (type) => Recorder.isTypeSupported(type));
-      const created = new Recorder(granted, mimeType ? { mimeType } : undefined);
+      const created = new Recorder(granted); // 형식은 브라우저 기본값 (Chrome에서 mp4로 고정하면 짧아진다)
       created.addEventListener('dataavailable', (e) => chunks.push(e.data));
       created.addEventListener('error', fail);
       created.addEventListener('stop', () => {
