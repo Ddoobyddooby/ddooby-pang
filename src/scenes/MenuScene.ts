@@ -14,6 +14,7 @@ import { storyLabel, storyProgress, timeAttackLabel } from './menuText';
 import { Music } from '../view/Music';
 import { gameTracksOf, musicFor } from './musicRules';
 import { addSceneMusicButton, addSceneMuteButton } from './muteToggle';
+import { getCustomVoices } from './customVoices';
 import { commitSave, getSave } from './saveRegistry';
 import { startTimeAttack } from './startTimeAttack';
 import type { RankingData } from './sceneData';
@@ -54,6 +55,9 @@ export class MenuScene extends Phaser.Scene {
     const music = Music.of(this.game);
     music.play(musicFor('Menu'));
     music.load(this, gameTracksOf(getActiveThemeId())); // 지금 테마의 게임 곡은 메뉴가 뜬 뒤 뒤에서 (테마를 바꾸면 메뉴가 다시 떠서 새 곡을 읽는다)
+
+    // 시작 때 목소리를 읽지 못했으면 다시 읽는다 (이미 읽었으면 아무 일도 하지 않는다)
+    void getCustomVoices(this.registry)?.load();
 
     const save = getSave(this.registry);
     const stageCount = getStages(this.registry).story.length;

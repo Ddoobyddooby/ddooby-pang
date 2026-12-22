@@ -9,7 +9,8 @@ const VOICES = 'voices';
 const SETTINGS = 'settings';
 const ENABLED_KEY = 'enabled';
 const CLIP_VERSION = 1;
-const OPEN_TIMEOUT_MS = 3000;
+/** 여는 시간과 트랜잭션 하나에 각각 둔다 */
+const TIMEOUT_MS = 3000;
 /** 첫 소리를 기다린 최대 2초 + 녹음 3초가 모두 남아도 들어간다 */
 const MAX_SECONDS = 6;
 
@@ -53,7 +54,10 @@ export class IndexedDbVoiceStore implements VoiceStore {
     return this.run('readonly', (tx) => {
       const data: VoiceData = { enabled: true, clips: {}, broken: [] };
       const setting = tx.objectStore(SETTINGS).get(ENABLED_KEY);
-      setting.onsuccess = () => (data.enabled = setting.result !== false);
+      setting.onsuccess = () => {
+        // 손상된 값은 꺼짐: 꺼 둔 목소리가 갑자기 나오지 않게
+        data.enabled = setting.result === undefined || setting.result === true;
+      };
       const voices = tx.objectStore(VOICES);
       for (const slot of VOICE_SLOTS) {
         const request = voices.get(slot);
@@ -112,10 +116,18 @@ export class IndexedDbVoiceStore implements VoiceStore {
   ): Promise<T | null> {
     const db = await this.open();
     if (!db) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await new Promise<T | null>((resolve) => {
         const tx = db.transaction([VOICES, SETTINGS], mode);
         tx.onabort = () => resolve(null); // 요청 오류와 용량 부족도 여기로 온다
+        timer = setTimeout(() => {
+          try {
+            tx.abort(); // 결과는 abort 이벤트가 정한다. 바로 실패로 하면 늦은 complete와 어긋난다
+          } catch {
+            // 이미 커밋 중이다. complete나 abort를 계속 기다린다
+          }
+        }, TIMEOUT_MS);
         try {
           const result = work(tx);
           tx.oncomplete = () => resolve(result);
@@ -126,6 +138,7 @@ export class IndexedDbVoiceStore implements VoiceStore {
     } catch {
       return null;
     } finally {
+      clearTimeout(timer);
       db.close();
     }
   }
@@ -142,7 +155,7 @@ export class IndexedDbVoiceStore implements VoiceStore {
         clearTimeout(timer);
         resolve(db);
       };
-      const timer = setTimeout(() => finish(null), OPEN_TIMEOUT_MS);
+      const timer = setTimeout(() => finish(null), TIMEOUT_MS);
       try {
         const request = this.factory?.open(DB_NAME, DB_VERSION);
         if (!request) return finish(null);

@@ -199,6 +199,22 @@ describe('CustomVoices', () => {
     expect(applied()).toBe(0);
   });
 
+  it('첫 load가 실패해도 다시 load하면 복원하고, 읽은 뒤에는 저장소를 다시 읽지 않는다', async () => {
+    const { store } = fakeStore({ clips: { voice1: A } });
+    const { apply, playing, applied } = fakeApply();
+    store.load.mockResolvedValueOnce(null);
+    const voices = new CustomVoices(store, apply);
+    await voices.load();
+    expect(playing).toEqual({});
+    await voices.load();
+    expect(voices.ready).toBe(true);
+    expect(playing).toEqual({ voice1: A });
+    expect(store.load).toHaveBeenCalledTimes(2);
+    await voices.load();
+    expect(store.load).toHaveBeenCalledTimes(2);
+    expect(applied()).toBe(1);
+  });
+
   it('계속 읽지 못하면 모든 쓰기가 false이고 저장소에 쓰지 않는다', async () => {
     const { store, fail } = fakeStore({ clips: { voice1: A } });
     const { apply } = fakeApply();

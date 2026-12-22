@@ -25,6 +25,8 @@ interface FakeOptions {
   throwAt?: number;
   /** 이 키를 읽는 요청만 error 이벤트 */
   errorKey?: string;
+  /** 첫 트랜잭션이 complete도 abort도 스스로 내지 않는다. committing이면 abort()도 예외를 던진다 */
+  hang?: 'waiting' | 'committing';
 }
 
 /** 이벤트 순서만 흉내 내는 최소한의 IDBFactory. 실제 읽고 쓰기는 브라우저에서 확인한다 */
@@ -34,15 +36,20 @@ function fakeDb(options: FakeOptions = {}) {
   const close = vi.fn();
   const openRequest: FakeRequest = {};
   let calls = 0;
+  let hang = options.hang;
+  const hung: { complete?: () => void } = {};
 
   const transaction = () => {
     const staged: (() => void)[] = [];
     let aborted = false;
+    const hanging = hang;
+    hang = undefined;
     const tx = {
       oncomplete: undefined as (() => void) | undefined,
       onabort: undefined as (() => void) | undefined,
       abort: () => {
         abort();
+        if (hanging === 'committing') throw new Error('InvalidStateError');
         aborted = true;
         queueMicrotask(() => tx.onabort?.());
       },
@@ -75,7 +82,7 @@ function fakeDb(options: FakeOptions = {}) {
         };
       },
     };
-    setTimeout(() => {
+    const commit = (): void => {
       if (aborted) return;
       if (options.abortAtCommit) {
         tx.onabort?.();
@@ -83,7 +90,9 @@ function fakeDb(options: FakeOptions = {}) {
       }
       for (const write of staged) write();
       tx.oncomplete?.();
-    }, 0);
+    };
+    if (hanging) hung.complete = commit;
+    else setTimeout(commit, 0);
     return tx;
   };
 
@@ -102,7 +111,7 @@ function fakeDb(options: FakeOptions = {}) {
       return openRequest;
     },
   } as unknown as IDBFactory;
-  return { factory, data, abort, close, openRequest };
+  return { factory, data, abort, close, openRequest, hung };
 }
 
 afterEach(() => vi.useRealTimers());
@@ -251,6 +260,63 @@ describe('IndexedDbVoiceStore', () => {
     const db = fakeDb({ errorKey: 'enabled' });
     db.data.voices!.set('voice1', raw());
     expect(await new IndexedDbVoiceStore(db.factory).load()).toBeNull();
+  });
+
+  it.each([
+    ['없음', undefined, true],
+    ['true', true, true],
+    ['false', false, false],
+    ["문자열 'false'", 'false', false],
+    ['null', null, false],
+  ])('사용 설정 %s → enabled %s', async (_name, stored, enabled) => {
+    const db = fakeDb();
+    if (stored !== undefined) db.data.settings!.set('enabled', stored);
+    expect((await new IndexedDbVoiceStore(db.factory).load())?.enabled).toBe(enabled);
+  });
+
+  it('끝나지 않는 트랜잭션은 3초에 중단하고, abort 이벤트 뒤 false. 다음 작업은 처리한다', async () => {
+    vi.useFakeTimers();
+    const db = fakeDb({ hang: 'waiting' });
+    const store = new IndexedDbVoiceStore(db.factory);
+    const done = vi.fn();
+    void store.save('voice1', clip()).then(done);
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(db.abort).not.toHaveBeenCalled();
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(db.abort).toHaveBeenCalledTimes(1);
+    expect(done).toHaveBeenCalledWith(false);
+    expect(db.data.voices!.size).toBe(0);
+    expect(db.close).toHaveBeenCalledTimes(1);
+
+    const next = store.save('voice1', clip());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await next).toBe(true);
+  });
+
+  it('이미 커밋 중이라 abort가 예외를 던지면 complete를 기다려 true', async () => {
+    vi.useFakeTimers();
+    const db = fakeDb({ hang: 'committing' });
+    const done = vi.fn();
+    void new IndexedDbVoiceStore(db.factory).save('voice1', clip()).then(done);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(db.abort).toHaveBeenCalledTimes(1);
+    expect(done).not.toHaveBeenCalled();
+    db.hung.complete!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toHaveBeenCalledWith(true);
+  });
+
+  it('정상으로 끝나면 타이머가 남지 않는다', async () => {
+    vi.useFakeTimers();
+    const store = new IndexedDbVoiceStore(fakeDb().factory);
+    const saved = store.save('voice1', clip());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await saved).toBe(true);
+    const loaded = store.load();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await loaded).not.toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('형식이 틀린 소리는 저장하지 않는다', async () => {
