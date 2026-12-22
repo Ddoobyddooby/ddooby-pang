@@ -683,6 +683,26 @@ export const SOUND = {
 export const VOICE = {
   /** 녹음 상한 (ms). 권한을 기다린 시간은 넣지 않는다 */
   maxMs: 3000,
+  /** 무음 제거와 음량 보정 (V3-02, voice/process.ts) */
+  process: {
+    /** 음량을 재는 구간 길이 */
+    windowMs: 20,
+    /** 가장 큰 구간의 RMS도 이보다 작으면 무음 */
+    silentRms: 0.005,
+    /** 가장 큰 구간의 이 비율보다 작은 앞뒤를 자른다 */
+    trimRatio: 0.03,
+    /** 자른 자리 앞뒤에 남기는 여유 */
+    padBeforeMs: 100,
+    padAfterMs: 150,
+    /** 양 끝의 툭 소리를 막는 페이드 */
+    fadeMs: 10,
+    /** 말소리 목표 RMS. 기본 음성 voice1~4를 같은 방법으로 잰 중앙값 (0.161 / 0.200 / 0.187 / 0.177) */
+    targetRms: 0.18,
+    /** 보정한 뒤의 최대 진폭 */
+    peakMax: 0.9,
+    /** 최대 증폭 배율 (작은 잡음을 지나치게 키우지 않게) */
+    maxGain: 8,
+  },
 } as const;
 
 /**
