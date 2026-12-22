@@ -32,6 +32,7 @@ ddooby-pang: Phaser 3 + TypeScript 매치-3 퍼즐 게임 (v0.1·v0.2 완료). �
 | 구현 1 (시니어 개발자) | `claude-1` |
 | 구현 2 (시니어 개발자) | `claude-2` |
 | 상시 독립 QA·품질 게이트, 요청별 테스트 전략·실패 분석·독립 리뷰 (QA PL) | `codex-main` |
+| Codex 리뷰 예비 탭 (codex-main이 바쁘거나 꺼져 있을 때 같은 리뷰 요청을 받는다. `docs/WORKFLOW.md` 8.6) | `codex-review` |
 | 보조 독립 리뷰 (읽기 전용. 듀얼 검증, Codex 메인 리뷰 대행) | `claude-review` |
 | Codex 디자이너 (시안·이미지 원본) | `codex-design` |
 
