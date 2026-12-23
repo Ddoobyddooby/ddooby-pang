@@ -522,6 +522,14 @@ export const MENU = {
   },
   story: { text: '스토리', dy: 0 },
   timeattack: { text: '경쟁 60초', dy: 190 },
+  /** [테마] [나만의 목소리] 한 줄 (V3-05). 두 버튼이 가운데에서 dx씩 떨어져 놓인다 */
+  themeRow: {
+    dy: 345,
+    dx: 160,
+    button: { width: 300, height: 110, fontSize: 38, subFontSize: 26 },
+    theme: '테마',
+    voice: '나만의 목소리',
+  },
   /** 주간 랭킹 (V2-W3-04): 테마 버튼 아래. 기존 addButton 스타일 */
   ranking: { text: '랭킹', dy: 480, width: 340, height: 110, fontSize: 44 },
   button: { width: 440, height: 150, fontSize: 56, subFontSize: 28 },

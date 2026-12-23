@@ -51,6 +51,11 @@ describe('scenes/bootRoute (스토리 화면 설계 1절)', () => {
 });
 
 describe('scenes/bootRoute: devUnlock', () => {
+  it('DEV ?voice → 나만의 목소리 화면. 배포 빌드에서는 메뉴', () => {
+    expect(bootRoute('?voice', true)).toEqual({ scene: 'Voice' });
+    expect(bootRoute('?voice', false)).toEqual({ scene: 'Menu' });
+  });
+
   it('DEV ?unlock=N → N (1 이상 정수), 아니면 null', () => {
     expect(devUnlock('?unlock=5', true)).toBe(5);
     expect(devUnlock('?unlock=11', true)).toBe(11);

@@ -9,6 +9,7 @@ import type { GameScene } from './GameScene';
 import type { PauseScene } from './PauseScene';
 import type { RankingScene } from './RankingScene';
 import type { ResultScene } from './ResultScene';
+import type { VoiceScene } from './VoiceScene';
 
 let registered = false;
 
@@ -23,11 +24,13 @@ export function registerBackButton(game: Phaser.Game): void {
     const action = backAction(keys, {
       resultKind: find<ResultScene>('Result')?.resultKind,
       rankingFrom: find<RankingScene>('Ranking')?.backTo,
+      voiceConfirming: find<VoiceScene>('Voice')?.confirming,
     });
 
     if (action === 'pause') find<GameScene>('Game')?.requestPause();
     else if (action === 'resume') find<PauseScene>('Pause')?.resumeGame();
     else if (action === 'exit') void App.exitApp();
+    else if (action === 'closeConfirm') find<VoiceScene>('Voice')?.closeConfirm();
     else if (action !== 'none') scenes[0]?.scene.start(action.go);
   });
 }

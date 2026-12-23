@@ -6,6 +6,7 @@ import type { GameData, ResultData } from './sceneData';
 export type BootRoute =
   | { scene: 'Menu' }
   | { scene: 'Ranking' }
+  | { scene: 'Voice' }
   | { scene: 'Game'; data: GameData }
   | { scene: 'Result'; data: ResultData };
 
@@ -14,7 +15,7 @@ const TIMEATTACK_KEYS = ['demo', 'seed', 'time', 'specials'];
 
 /**
  * 기본은 메뉴.
- * DEV `?fakeranking=<상태>` → 주간 랭킹 화면 (가짜 응답, dev/fakeRanking.ts), DEV `?result=N` → 결과 화면 미리보기, DEV `?stage=N` → 스토리 N번 게임,
+ * DEV `?fakeranking=<상태>` → 주간 랭킹 화면 (가짜 응답, dev/fakeRanking.ts), DEV `?voice` → 나만의 목소리 화면, DEV `?result=N` → 결과 화면 미리보기, DEV `?stage=N` → 스토리 N번 게임,
  * DEV `?obstacles` → 장애물 시험 스테이지 (스토리 게임, GameScene이 스테이지를 바꾼다),
  * `?demo` `?seed` `?time` `?specials` → 타임어택 게임 (GameScene이 각 옵션을 읽는다)
  */
@@ -23,6 +24,7 @@ export function bootRoute(search: string, dev: boolean): BootRoute {
   if (dev) {
     const preview = previewResult(search);
     if (params.has('fakeranking')) return { scene: 'Ranking' };
+    if (params.has('voice')) return { scene: 'Voice' };
     if (preview) return { scene: 'Result', data: { result: preview } };
     if (params.has('obstacles')) return { scene: 'Game', data: { mode: 'story', stageId: 1 } };
     const stageId = Number(params.get('stage'));

@@ -14,18 +14,14 @@ import { storyLabel, storyProgress, timeAttackLabel } from './menuText';
 import { Music } from '../view/Music';
 import { gameTracksOf, musicFor } from './musicRules';
 import { addSceneMusicButton, addSceneMuteButton } from './muteToggle';
+import { hasCustomVoice } from '../view/Sfx';
 import { getCustomVoices } from './customVoices';
+import { slotStatuses } from './voiceEditor';
+import { menuVoiceLabel } from './voiceText';
 import { commitSave, getSave } from './saveRegistry';
 import { startTimeAttack } from './startTimeAttack';
 import type { RankingData } from './sceneData';
 import { getStages } from './stageRegistry';
-
-/** 테마 버튼 (MENU와 같은 방식, 2주차 config.ts는 장애물 태스크만 고쳐서 여기 둔다) */
-const THEME_BUTTON = {
-  text: '테마',
-  dy: 345,
-  button: { width: 340, height: 110, fontSize: 44, subFontSize: 26 },
-} as const;
 
 export class MenuScene extends Phaser.Scene {
   constructor() {
@@ -56,9 +52,6 @@ export class MenuScene extends Phaser.Scene {
     music.play(musicFor('Menu'));
     music.load(this, gameTracksOf(getActiveThemeId())); // 지금 테마의 게임 곡은 메뉴가 뜬 뒤 뒤에서 (테마를 바꾸면 메뉴가 다시 떠서 새 곡을 읽는다)
 
-    // 시작 때 목소리를 읽지 못했으면 다시 읽는다 (이미 읽었으면 아무 일도 하지 않는다)
-    void getCustomVoices(this.registry)?.load();
-
     const save = getSave(this.registry);
     const stageCount = getStages(this.registry).story.length;
     const lock: PressLock = { pressed: false };
@@ -79,7 +72,9 @@ export class MenuScene extends Phaser.Scene {
       () => startTimeAttack(this),
       lock,
     );
-    this.addThemeButton(cx, cy + THEME_BUTTON.dy, lock);
+    const row = MENU.themeRow;
+    this.addThemeButton(cx - row.dx, cy + row.dy, lock);
+    this.addVoiceButton(cx + row.dx, cy + row.dy, lock);
     const r = MENU.ranking;
     addButton(
       this,
@@ -97,7 +92,11 @@ export class MenuScene extends Phaser.Scene {
       this,
       cx,
       y,
-      { ...THEME_BUTTON.button, label: THEME_BUTTON.text, sub: getTheme(getActiveThemeId()).name },
+      {
+        ...MENU.themeRow.button,
+        label: MENU.themeRow.theme,
+        sub: getTheme(getActiveThemeId()).name,
+      },
       () =>
         openThemePicker(
           this,
@@ -107,6 +106,32 @@ export class MenuScene extends Phaser.Scene {
         ),
       lock,
     );
+  }
+
+  /** 나만의 목소리 버튼: 아래 작은 글자에 "2개 사용 중"·"꺼짐" (저장 상태를 아직 못 읽었으면 빈칸) */
+  private addVoiceButton(cx: number, y: number, lock: PressLock): void {
+    const voices = getCustomVoices(this.registry);
+    const label = (): string =>
+      (voices &&
+        menuVoiceLabel({
+          ready: voices.ready,
+          enabled: voices.enabled,
+          slots: slotStatuses(voices, (slot) => hasCustomVoice(this.game.cache.audio, slot)),
+        })) ||
+      ' '; // 빈 글자면 버튼이 한 줄로 바뀌어 글자 자리가 흔들린다
+    const button = addButton(
+      this,
+      cx,
+      y,
+      { ...MENU.themeRow.button, label: MENU.themeRow.voice, sub: label() },
+      () => this.scene.start('Voice'),
+      lock,
+    );
+    // 시작 때 목소리를 읽지 못했으면 다시 읽는다 (이미 읽었으면 아무 일도 하지 않는다). 읽은 뒤 글자를 고친다
+    void voices?.load().then(() => {
+      const sub = button.list[2];
+      if (button.active && sub instanceof Phaser.GameObjects.Text) sub.setText(label());
+    });
   }
 
   private pickTheme(id: ThemeId): void {

@@ -29,6 +29,12 @@ describe('backAction', () => {
     expect(backAction(['Result'], { resultKind: 'timeattack' })).toEqual({ go: 'Menu' });
   });
 
+  it('나만의 목소리 → 메뉴, 전체 삭제 확인 창이 떠 있으면 창만 닫는다', () => {
+    expect(backAction(['Voice'])).toEqual({ go: 'Menu' });
+    expect(backAction(['Voice'], { voiceConfirming: false })).toEqual({ go: 'Menu' });
+    expect(backAction(['Voice'], { voiceConfirming: true })).toBe('closeConfirm');
+  });
+
   it('메뉴 → 앱 종료', () => {
     expect(backAction(['Menu'])).toBe('exit');
   });
