@@ -715,6 +715,32 @@ export const VOICE = {
   },
 } as const;
 
+/** 나만의 목소리 화면 (V3-05). 글자는 Jua에 있는 글자만 쓴다 (가운뎃점 없음) */
+export const VOICE_SCREEN = {
+  text: {
+    title: '나만의 목소리',
+    status: {
+      default: '기본 음성',
+      custom: '내 목소리',
+      savedUnused: '저장됨 (지금은 기본 음성)',
+      savedOff: '꺼짐 저장됨',
+      broken: '읽을 수 없어요',
+    },
+    notice: {
+      unsupported: '이 브라우저나 주소에서는 녹음할 수 없어요 (HTTPS 필요)',
+      noAudio: '이 기기에서는 녹음과 미리 듣기를 할 수 없어요',
+      denied: '마이크 권한이 꺼져 있어요. 설정에서 허용해 주세요',
+      'no-device': '마이크를 찾지 못했어요',
+      failed: '녹음하지 못했어요. 다시 해 주세요',
+      silent: '소리가 들리지 않았어요. 조금 더 크게 말해 주세요',
+      decodeFailed: '녹음을 읽지 못했어요. 다시 녹음해 주세요',
+      saveFailed: '저장하지 못했어요. 먼저 저장한 목소리가 그대로 나와요',
+      writeFailed: '바꾸지 못했어요. 다시 해 주세요',
+    },
+    menu: { usedSuffix: '개 사용 중', off: '꺼짐', none: '녹음 없음' },
+  },
+} as const;
+
 /**
  * 배경 음악 (PLAN 6.7). 파일은 public/audio/music/<이름>.<형식> (SOUND.formats와 같은 대체), 출처는 public/audio/CREDITS.md.
  * volume 0~1, 시간 ms

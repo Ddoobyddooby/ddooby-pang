@@ -3,92 +3,15 @@ import { VOICE } from '../../src/config';
 import {
   decodeVoice,
   startRecording,
-  type RecorderDeps,
   type RecordOutcome,
   type Recording,
 } from '../../src/voice/recorder';
+import { FakePage, FakeRecorder, FakeStream, fakeMicOn } from '../helpers/voiceFakes';
 
-class FakeTrack extends EventTarget {
-  readyState: MediaStreamTrackState = 'live';
-  stop = vi.fn();
-}
-
-/** 숨김 상태와 남은 리스너 수를 볼 수 있는 가짜 document */
-class FakePage extends EventTarget {
-  hidden = false;
-  readonly listeners = new Set<unknown>();
-  override addEventListener(...args: Parameters<EventTarget['addEventListener']>): void {
-    this.listeners.add(args[1]);
-    super.addEventListener(...args);
-  }
-  override removeEventListener(...args: Parameters<EventTarget['removeEventListener']>): void {
-    this.listeners.delete(args[1]);
-    super.removeEventListener(...args);
-  }
-  show(visible: boolean): void {
-    this.hidden = !visible;
-    this.dispatchEvent(new Event('visibilitychange'));
-  }
-}
 let page = new FakePage();
 
-class FakeStream {
-  constructor(readonly tracks: FakeTrack[] = [new FakeTrack(), new FakeTrack()]) {}
-  getTracks(): FakeTrack[] {
-    return this.tracks;
-  }
-}
-
-/** 이벤트를 저절로 내지 않는 가짜 recorder. 테스트가 data / end / fail로 직접 일으킨다 */
-class FakeRecorder extends EventTarget {
-  static all: FakeRecorder[] = [];
-  static failOn: 'constructor' | 'start' | 'stop' | null = null;
-
-  state: RecordingState = 'inactive';
-  mimeType = 'audio/default';
-  start = vi.fn(() => {
-    if (FakeRecorder.failOn === 'start') throw new Error('start');
-    this.state = 'recording';
-  });
-  stop = vi.fn(() => {
-    if (FakeRecorder.failOn === 'stop') throw new Error('stop');
-    this.state = 'inactive';
-  });
-
-  constructor(
-    readonly stream: FakeStream,
-    readonly options?: MediaRecorderOptions,
-  ) {
-    super();
-    if (FakeRecorder.failOn === 'constructor') throw new Error('constructor');
-    FakeRecorder.all.push(this);
-  }
-
-  data(text: string, type = ''): void {
-    const data = new Blob([text], { type });
-    this.dispatchEvent(Object.assign(new Event('dataavailable'), { data }));
-  }
-  end(): void {
-    this.state = 'inactive';
-    this.dispatchEvent(new Event('stop'));
-  }
-  fail(): void {
-    this.dispatchEvent(new Event('error'));
-  }
-}
-
-/** 권한 응답을 테스트가 정하는 getUserMedia */
 function fakeMic() {
-  const asks: { allow: (s: FakeStream) => void; deny: (e: unknown) => void }[] = [];
-  const getUserMedia = vi.fn(
-    () => new Promise<FakeStream>((resolve, reject) => asks.push({ allow: resolve, deny: reject })),
-  );
-  const deps = {
-    mediaDevices: { getUserMedia },
-    Recorder: FakeRecorder,
-    page,
-  } as unknown as RecorderDeps;
-  return { asks, getUserMedia, deps };
+  return fakeMicOn(page);
 }
 
 const flush = () => vi.advanceTimersByTimeAsync(0);

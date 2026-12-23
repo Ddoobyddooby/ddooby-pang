@@ -1,61 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { CustomVoices } from '../../src/scenes/customVoices';
-import type { VoiceData, VoiceStore } from '../../src/storage/voiceStore';
-import type { VoiceClip, VoiceSlot } from '../../src/voice/clip';
+import type { VoiceData } from '../../src/storage/voiceStore';
+import { clip, fakeApply, fakeStore } from '../helpers/voiceFakes';
 
-const clip = (value: number): VoiceClip => ({
-  sampleRate: 48000,
-  samples: new Float32Array([value, value]),
-});
 const A = clip(0.25);
 const B = clip(0.5);
 const C = clip(0.75);
-
-/** 메모리 저장소. fail에 넣은 이름의 작업은 실패한다 */
-function fakeStore(initial: Partial<VoiceData> = {}) {
-  const data: VoiceData = { enabled: true, clips: {}, broken: [], ...initial };
-  const fail = new Set<keyof VoiceStore>();
-  const write = async (name: keyof VoiceStore, run: () => void): Promise<boolean> => {
-    await Promise.resolve();
-    if (fail.has(name)) return false;
-    run();
-    return true;
-  };
-  const store = {
-    load: vi.fn(async (): Promise<VoiceData | null> => {
-      await Promise.resolve();
-      return fail.has('load')
-        ? null
-        : { enabled: data.enabled, clips: { ...data.clips }, broken: [...data.broken] };
-    }),
-    save: vi.fn((slot: VoiceSlot, value: VoiceClip) =>
-      write('save', () => (data.clips[slot] = value)),
-    ),
-    remove: vi.fn((slot: VoiceSlot) => write('remove', () => delete data.clips[slot])),
-    removeAll: vi.fn(() => write('removeAll', () => (data.clips = {}))),
-    setEnabled: vi.fn((enabled: boolean) => write('setEnabled', () => (data.enabled = enabled))),
-  } satisfies VoiceStore;
-  return { store, data, fail };
-}
-
-/** 재생 캐시를 흉내 낸다. playing = 지금 나오는 사용자 음성 */
-function fakeApply() {
-  const playing: Partial<Record<VoiceSlot, VoiceClip>> = {};
-  const refuse = new Map<VoiceSlot, 'false' | 'throw'>();
-  const apply = vi.fn((slot: VoiceSlot, value: VoiceClip | null): boolean => {
-    if (!value) {
-      delete playing[slot];
-      return true;
-    }
-    if (refuse.get(slot) === 'throw') throw new Error('apply');
-    if (refuse.get(slot) === 'false') return false;
-    playing[slot] = value;
-    return true;
-  });
-  /** 소리를 넣은 호출 수 (지우기 제외) */
-  const applied = (): number => apply.mock.calls.filter(([, value]) => value).length;
-  return { apply, playing, refuse, applied };
-}
 
 async function loaded(initial: Partial<VoiceData> = {}) {
   const s = fakeStore(initial);
