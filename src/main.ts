@@ -7,6 +7,7 @@ import { PauseScene } from './scenes/PauseScene';
 import { ResultScene } from './scenes/ResultScene';
 import { RankingScene } from './scenes/RankingScene';
 import { StageMapScene } from './scenes/StageMapScene';
+import { VoiceScene } from './scenes/VoiceScene';
 import { renderAppIconPage } from './dev/appIcon';
 import {
   fetchRanking,
@@ -91,6 +92,15 @@ function startGame(): Phaser.Game {
       autoCenter: Phaser.Scale.CENTER_BOTH,
     },
     // Pause는 Game 위에 그려지도록 Game보다 뒤에 둔다
-    scene: [BootScene, MenuScene, StageMapScene, RankingScene, GameScene, ResultScene, PauseScene],
+    scene: [
+      BootScene,
+      MenuScene,
+      StageMapScene,
+      RankingScene,
+      VoiceScene,
+      GameScene,
+      ResultScene,
+      PauseScene,
+    ],
   });
 }

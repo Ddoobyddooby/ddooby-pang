@@ -715,10 +715,93 @@ export const VOICE = {
   },
 } as const;
 
-/** 나만의 목소리 화면 (V3-05). 글자는 Jua에 있는 글자만 쓴다 (가운뎃점 없음) */
+/**
+ * 나만의 목소리 화면 (V3-05). 좌표는 폭 720 기준, 위에서부터 (가장 낮은 높이 1280에 다 들어간다).
+ * 버튼 높이 82 이상 = 390×844에서 44px 이상. 글자는 Jua에 있는 글자만 쓴다 (가운뎃점 없음)
+ */
 export const VOICE_SCREEN = {
+  title: { y: 80, fontSize: 56, strokeThickness: 9 },
+  /** 왼쪽 [뒤로], 오른쪽 사용 켜짐/꺼짐 */
+  top: {
+    y: 172,
+    height: 88,
+    fontSize: 34,
+    back: { x: 110, width: 180 },
+    toggle: { x: 570, width: 240 },
+  },
+  notice: {
+    y: 268,
+    fontSize: 28,
+    color: '#c2410c',
+    info: '#8a7aa8',
+    retry: { x: 580, width: 220, height: 82, fontSize: 30, gap: 16 },
+    /** 글자 칸의 좌우 여백 */
+    side: 40,
+  },
+  card: {
+    top: 316,
+    height: 168,
+    gap: 14,
+    width: 660,
+    alpha: 0.95,
+    /** 위 줄(제목·상태)과 아래 줄(버튼)의 카드 맨 위 기준 y */
+    rowY: 42,
+    buttonY: 118,
+    pad: 30,
+    titleFontSize: 38,
+    statusFontSize: 28,
+    statusColor: { default: '#8a7aa8', saved: '#8a7aa8', custom: '#e2557f', broken: '#c2410c' },
+    /** 목록 버튼 3개 / 녹음 패널 버튼 4개 */
+    buttons: {
+      height: 88,
+      three: { width: 196, gap: 12, fontSize: 34 },
+      four: { width: 150, gap: 10, fontSize: 28 },
+    },
+    /** 녹음 진행 막대 (위 줄 아래) */
+    bar: { y: 70, height: 10, fill: 0xff6b9a, track: 0xeadff5 },
+    activeStroke: 0xff6b9a,
+  },
+  removeAll: { gap: 56, width: 300, height: 88, fontSize: 34 },
+  privacy: { gap: 22, fontSize: 24, wrap: 640, lineSpacing: 6 },
+  /** 막는 버튼의 투명도 */
+  disabledAlpha: 0.4,
+  /** 진행 시간을 고치는 간격 (ms) */
+  tickMs: 100,
+  confirm: {
+    depth: 100,
+    dim: { color: 0x3b2b3a, alpha: 0.55 },
+    width: 600,
+    pad: 40,
+    fontSize: 34,
+    wrap: 520,
+    button: { width: 240, height: 92, fontSize: 36, gap: 30 },
+  },
   text: {
     title: '나만의 목소리',
+    back: '← 뒤로',
+    toggleOn: '사용 켜짐',
+    toggleOff: '사용 꺼짐',
+    record: '녹음',
+    play: '들어 보기',
+    remove: '삭제',
+    stop: '중지',
+    cancel: '취소',
+    preview: '미리 듣기',
+    again: '다시 녹음',
+    save: '저장',
+    removeAll: '전체 삭제',
+    retry: '다시 시도',
+    waiting: '마이크를 켜고 있어요',
+    processing: '다듬는 중',
+    saving: '저장하는 중',
+    busy: '바꾸는 중',
+    storeLoading: '목소리를 불러오는 중이에요',
+    storeFailed: '저장한 목소리를 읽지 못했어요',
+    confirm: '저장한 목소리 네 개를 모두 지울까요? 되돌릴 수 없어요',
+    confirmYes: '지우기',
+    confirmNo: '그만두기',
+    privacy:
+      '녹음은 이 기기의 이 브라우저(앱)에만 저장돼요. 인터넷으로 보내지 않아요. 사이트 데이터를 지우거나 앱을 지우면 사라져요.',
     status: {
       default: '기본 음성',
       custom: '내 목소리',
