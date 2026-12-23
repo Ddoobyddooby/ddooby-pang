@@ -759,11 +759,30 @@ export const VOICE_SCREEN = {
     titleFontSize: 38,
     statusFontSize: 28,
     statusColor: { default: '#8a7aa8', saved: '#8a7aa8', custom: '#e2557f', broken: '#c2410c' },
-    /** 목록 버튼 3개 / 녹음 패널 버튼 4개 */
+    /** 버튼 가운데 x와 폭 (폭 720 기준). 목록의 [삭제]는 왼쪽 끝 좁은 칸에 두어
+     * 녹음 중·take 버튼([중지]·[취소]·[다시 녹음]·[저장])과 겹치지 않게 한다 (두 번 누르기가 [삭제]를 누르지 않게, V3-05 리뷰).
+     * 겹치는 것은 take [미리 듣기]뿐이다 (눌러도 단계가 바뀌지 않는다) */
     buttons: {
       height: 88,
-      three: { width: 196, gap: 12, fontSize: 34 },
-      four: { width: 150, gap: 10, fontSize: 28 },
+      /** [삭제] 54~182, [녹음] 202~428, [들어 보기] 440~666 */
+      list: {
+        remove: { x: 118, width: 128 },
+        record: { x: 315, width: 226 },
+        play: { x: 553, width: 226 },
+        fontSize: 34,
+      },
+      /** 권한을 기다리는 동안 [취소] 262~458 */
+      waiting: { cancel: { x: 360, width: 196 }, fontSize: 34 },
+      /** [중지] 262~458, [취소] 470~666 */
+      recording: { stop: { x: 360, width: 196 }, cancel: { x: 568, width: 196 }, fontSize: 34 },
+      /** [미리 듣기] 45~195, [다시 녹음] 205~355, [저장] 365~515, [취소] 525~675 */
+      take: {
+        preview: { x: 120, width: 150 },
+        again: { x: 280, width: 150 },
+        save: { x: 440, width: 150 },
+        cancel: { x: 600, width: 150 },
+        fontSize: 28,
+      },
     },
     /** 녹음 진행 막대 (위 줄 아래) */
     bar: { y: 70, height: 10, fill: 0xff6b9a, track: 0xeadff5 },
@@ -775,6 +794,8 @@ export const VOICE_SCREEN = {
   disabledAlpha: 0.4,
   /** 진행 시간을 고치는 간격 (ms) */
   tickMs: 100,
+  /** 단계·확인 창이 바뀌어 버튼을 새로 그린 뒤 이 시간(ms) 동안 시작한 누르기는 받지 않는다 (두 번 누르기 막기) */
+  rearmMs: 500,
   confirm: {
     depth: 100,
     dim: { color: 0x3b2b3a, alpha: 0.55 },

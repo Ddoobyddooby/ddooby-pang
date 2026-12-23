@@ -49,6 +49,9 @@ export function menuVoiceLabel(state: {
 }): string {
   if (!state.ready) return '';
   if (!state.enabled) return VOICE_SCREEN.text.menu.off;
-  const used = Object.values(state.slots).filter((s) => s === 'custom').length;
-  return used > 0 ? `${used}${VOICE_SCREEN.text.menu.usedSuffix}` : VOICE_SCREEN.text.menu.none;
+  const statuses = Object.values(state.slots);
+  // 저장한 것이 하나도 없을 때만 "녹음 없음". 저장은 남았는데 쓰이지 않으면(손상·재생 실패) "0개 사용 중"
+  if (statuses.every((s) => s === 'default')) return VOICE_SCREEN.text.menu.none;
+  const used = statuses.filter((s) => s === 'custom').length;
+  return `${used}${VOICE_SCREEN.text.menu.usedSuffix}`;
 }

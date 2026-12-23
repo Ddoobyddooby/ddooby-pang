@@ -82,6 +82,13 @@ export function slotStatuses(
   >;
 }
 
+/** 화면 버튼 배치가 바뀌는 때를 가린다: 단계, 그 단계의 칸, 전체 삭제 확인 창.
+ * 이 값이 바뀌어 버튼을 새로 그리면 VOICE_SCREEN.rearmMs 동안 시작한 누르기는 받지 않는다 */
+export function screenKey(view: EditorView): string {
+  const slot = view.phase.kind === 'list' ? '' : view.phase.slot;
+  return `${view.phase.kind}:${slot}:${view.confirming ? 'confirm' : ''}`;
+}
+
 export class VoiceEditor {
   private phase: EditorPhase = { kind: 'list' };
   private notice: VoiceNotice | null = null;
@@ -224,12 +231,12 @@ export class VoiceEditor {
   }
 
   remove(slot: VoiceSlot): Promise<void> {
-    return this.listWrite(() => this.deps.voices.remove(slot));
+    return this.listWrite(() => this.deps.voices.remove(slot), true);
   }
 
   /** 바로 지운다. 화면은 askRemoveAll → confirmRemoveAll로 확인을 받는다 */
   removeAll(): Promise<void> {
-    return this.listWrite(() => this.deps.voices.removeAll());
+    return this.listWrite(() => this.deps.voices.removeAll(), true);
   }
 
   /** 전체 삭제 확인 창을 연다 (목록에서, 쓰기가 없을 때) */
@@ -274,8 +281,13 @@ export class VoiceEditor {
     return false;
   }
 
-  private async listWrite(run: () => Promise<boolean>): Promise<void> {
+  /** @param silence 삭제처럼 듣던 소리가 사라지는 쓰기: 미리 듣기를 멈추고 음악을 되돌린 뒤 쓴다 */
+  private async listWrite(run: () => Promise<boolean>, silence = false): Promise<void> {
     if (!this.canWrite() || this.phase.kind !== 'list') return;
+    if (silence) {
+      this.stopPreview();
+      this.restore();
+    }
     if (!(await this.write(run))) this.show('writeFailed');
     else this.show(null);
   }

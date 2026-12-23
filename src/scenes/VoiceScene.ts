@@ -3,65 +3,23 @@
 // 녹음은 [녹음]을 누를 때만 권한을 요청한다. 녹음 데이터는 이 기기 밖으로 보내지 않는다.
 
 import Phaser from 'phaser';
-import { DECOR, GAME, SOUND, THEME, VOICE, VOICE_SCREEN } from '../config';
+import { DECOR, GAME, THEME, VOICE, VOICE_SCREEN } from '../config';
 import { VOICE_SLOTS } from '../storage/voiceStore';
 import { Music } from '../view/Music';
 import { hasCustomVoice } from '../view/Sfx';
-import { addButton, type PressLock } from '../view/ui/Button';
+import { addButton, onTap, type PressLock } from '../view/ui/Button';
 import { drawCreamPanel } from '../view/ui/Panel';
 import { addSceneBackground } from '../view/theme/sceneBackground';
-import { toAudioBuffer, type VoiceClip, type VoiceSlot } from '../voice/clip';
+import type { VoiceSlot } from '../voice/clip';
 import { decodeVoice } from '../voice/recorder';
 import { getCustomVoices } from './customVoices';
 import { musicFor } from './musicRules';
-import { VoiceEditor, type EditorView, type VoiceEditorDeps } from './voiceEditor';
+import { VoiceEditor, screenKey, type EditorView } from './voiceEditor';
+import { webAudioPlayer } from './webAudioPlayer';
 import { noticeText, progressText, slotPhrase, slotStatusText, slotTitle } from './voiceText';
 
 const S = VOICE_SCREEN;
 const T = S.text;
-
-/** Web Audio로 한 소리씩 낸다. 효과음 끄기와 상관없이 난다 (직접 누른 미리 듣기, 결정 3) */
-function webAudioPlayer(context: AudioContext): NonNullable<VoiceEditorDeps['player']> {
-  let current: { source: AudioBufferSourceNode; done: () => void } | null = null;
-  const stop = (): void => {
-    const playing = current;
-    current = null;
-    if (!playing) return;
-    playing.source.onended = null;
-    try {
-      playing.source.stop();
-    } catch {
-      // 이미 끝났다
-    }
-    playing.done();
-  };
-  return {
-    play(clip: VoiceClip): Promise<void> {
-      stop();
-      return new Promise<void>((resolve) => {
-        try {
-          void context.resume().catch(() => undefined); // 화면에 들어온 뒤 첫 소리일 수 있다
-          const source = context.createBufferSource();
-          source.buffer = toAudioBuffer(context, clip);
-          const gain = context.createGain();
-          gain.gain.value = SOUND.effects.voice1.volume; // 게임과 같은 크기 (voice1~4는 같은 값)
-          source.connect(gain).connect(context.destination);
-          const entry = { source, done: resolve };
-          source.onended = () => {
-            if (current === entry) current = null;
-            resolve();
-          };
-          current = entry;
-          source.start();
-        } catch {
-          current = null;
-          resolve();
-        }
-      });
-    },
-    stop,
-  };
-}
 
 export class VoiceScene extends Phaser.Scene {
   private editor: VoiceEditor | null = null;
@@ -70,6 +28,9 @@ export class VoiceScene extends Phaser.Scene {
   private progress: { text: Phaser.GameObjects.Text; bar: Phaser.GameObjects.Rectangle } | null =
     null;
   private ticker: Phaser.Time.TimerEvent | null = null;
+  /** 마지막으로 그린 버튼 배치 (screenKey). 바뀌면 armedAt까지 누르기를 받지 않는다 */
+  private shownKey: string | null = null;
+  private armedAt = 0;
   private leaving: PressLock = { pressed: false };
 
   constructor() {
@@ -90,6 +51,7 @@ export class VoiceScene extends Phaser.Scene {
     this.cameras.main.setScroll(-(width - GAME.width) / 2, 0); // 넓은 화면에서 가운데 맞춤
     this.leaving = { pressed: false };
     this.progress = null;
+    this.shownKey = null; // 들어온 첫 그리기도 잠시 누르기를 받지 않는다 (메뉴 버튼 두 번 누르기)
     addSceneBackground(this, width, height, { storybookArt: false, hills: false });
     this.add
       .text(GAME.width / 2, S.title.y, T.title, {
@@ -171,8 +133,14 @@ export class VoiceScene extends Phaser.Scene {
     this.progress = null;
     this.ticker?.remove();
     this.ticker = null;
+    // 단계·확인 창이 바뀌어 버튼 배치가 달라지면 잠시 누르기를 받지 않는다 (두 번 누르기가 같은 자리의 새 버튼을 누르지 않게)
+    const key = screenKey(view);
+    if (key !== this.shownKey) {
+      this.shownKey = key;
+      this.armedAt = performance.now() + S.rearmMs;
+    }
     // 버튼을 누를 때마다 그리기 전에 다시 눌리지 않게, 그린 뒤에는 새 잠금
-    const lock: PressLock = { pressed: false };
+    const lock: PressLock = { pressed: false, armedAt: this.armedAt };
     const press =
       (run: () => void): (() => void) =>
       () => {
@@ -353,64 +321,79 @@ export class VoiceScene extends Phaser.Scene {
       this.ticker = this.time.addEvent({ delay: S.tickMs, loop: true, callback: tick });
     }
 
+    type Place = { x: number; width: number };
     const row = (
-      buttons: { label: string; enabled: boolean; run: () => void }[],
-      spec: { width: number; gap: number; fontSize: number },
+      buttons: { label: string; at: Place; enabled: boolean; run: () => void }[],
+      fontSize: number,
     ): void => {
-      const total = buttons.length * spec.width + (buttons.length - 1) * spec.gap;
-      buttons.forEach((b, i) => {
-        const x = GAME.width / 2 - total / 2 + spec.width / 2 + i * (spec.width + spec.gap);
+      for (const b of buttons) {
         this.button(
-          x,
+          b.at.x,
           buttonY,
-          { label: b.label, width: spec.width, height: c.buttons.height, fontSize: spec.fontSize },
+          { label: b.label, width: b.at.width, height: c.buttons.height, fontSize },
           b.enabled,
           press(b.run),
           lock,
         );
-      });
+      }
     };
+    const B = c.buttons;
 
     if (!active) {
       const saved = status !== 'default';
       row(
         [
           {
+            label: T.remove,
+            at: B.list.remove,
+            enabled: idle && saved,
+            run: () => void editor.remove(slot),
+          },
+          {
             label: T.record,
+            at: B.list.record,
             enabled: idle && view.canRecord,
             run: () => editor.record(slot),
           },
           {
             label: T.play,
+            at: B.list.play,
             enabled: view.phase.kind === 'list' && view.canPlay && saved && status !== 'broken',
             run: () => editor.playSaved(slot),
           },
-          { label: T.remove, enabled: idle && saved, run: () => void editor.remove(slot) },
         ],
-        c.buttons.three,
+        B.list.fontSize,
       );
       return;
     }
     if (phase.kind === 'waiting') {
-      row([{ label: T.cancel, enabled: true, run: () => editor.cancel() }], c.buttons.three);
+      row(
+        [{ label: T.cancel, at: B.waiting.cancel, enabled: true, run: () => editor.cancel() }],
+        B.waiting.fontSize,
+      );
     } else if (phase.kind === 'recording') {
       row(
         [
-          { label: T.stop, enabled: true, run: () => editor.stop() },
-          { label: T.cancel, enabled: true, run: () => editor.cancel() },
+          { label: T.stop, at: B.recording.stop, enabled: true, run: () => editor.stop() },
+          { label: T.cancel, at: B.recording.cancel, enabled: true, run: () => editor.cancel() },
         ],
-        c.buttons.three,
+        B.recording.fontSize,
       );
     } else if (phase.kind === 'take' || phase.kind === 'saving') {
       const ready = phase.kind === 'take';
       row(
         [
-          { label: T.preview, enabled: ready && view.canPlay, run: () => editor.preview() },
-          { label: T.again, enabled: ready, run: () => editor.record(slot) },
-          { label: T.save, enabled: ready, run: () => void editor.save() },
-          { label: T.cancel, enabled: ready, run: () => editor.cancel() },
+          {
+            label: T.preview,
+            at: B.take.preview,
+            enabled: ready && view.canPlay,
+            run: () => editor.preview(),
+          },
+          { label: T.again, at: B.take.again, enabled: ready, run: () => editor.record(slot) },
+          { label: T.save, at: B.take.save, enabled: ready, run: () => void editor.save() },
+          { label: T.cancel, at: B.take.cancel, enabled: ready, run: () => editor.cancel() },
         ],
-        c.buttons.four,
+        B.take.fontSize,
       );
     }
   }
@@ -430,7 +413,11 @@ export class VoiceScene extends Phaser.Scene {
     const dim = this.add
       .rectangle(cx, cy, width, height, f.dim.color, f.dim.alpha)
       .setInteractive();
-    dim.on('pointerup', () => editor.dismissConfirm());
+    onTap(
+      dim,
+      () => editor.dismissConfirm(),
+      () => lock.armedAt ?? 0,
+    );
     root.add(dim);
     const message = this.add
       .text(cx, 0, T.confirm, {

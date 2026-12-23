@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VOICE } from '../../src/config';
 import { CustomVoices } from '../../src/scenes/customVoices';
-import { VoiceEditor, type EditorView, type VoiceEditorDeps } from '../../src/scenes/voiceEditor';
+import {
+  VoiceEditor,
+  screenKey,
+  type EditorView,
+  type VoiceEditorDeps,
+} from '../../src/scenes/voiceEditor';
 import type { VoiceData, VoiceStore } from '../../src/storage/voiceStore';
 import type { VoiceClip, VoiceSlot } from '../../src/voice/clip';
 import type { RecorderDeps } from '../../src/voice/recorder';
@@ -762,6 +767,23 @@ describe('VoiceEditor 미리 듣기 (codex 14)', () => {
     expect(t.music.quiet).toHaveBeenCalledTimes(2);
   });
 
+  it('미리 듣기 중 remove / 전체 삭제 → 재생 멈춤, 음악 복귀 1회 (claude-review S3)', async () => {
+    const t = await opened({ initial: { clips: { voice1: A, voice2: A } } });
+    t.editor.playSaved('voice2');
+    await t.editor.remove('voice2');
+    expect(t.player.stop).toHaveBeenCalled();
+    expect(t.music.restore).toHaveBeenCalledTimes(1);
+    t.editor.playSaved('voice1');
+    t.editor.askRemoveAll();
+    await t.editor.confirmRemoveAll();
+    expect(t.player.stop).toHaveBeenCalledTimes(4); // playSaved마다 1회 + 삭제마다 1회
+    expect(t.music.quiet).toHaveBeenCalledTimes(2);
+    expect(t.music.restore).toHaveBeenCalledTimes(2);
+    t.endPreview();
+    await flush();
+    expect(t.music.restore).toHaveBeenCalledTimes(2);
+  });
+
   it('미리 듣기 중 dispose → 멈춤, 음악 복귀 1회', async () => {
     const t = await opened({ initial: { clips: { voice2: A } } });
     t.editor.playSaved('voice2');
@@ -769,5 +791,24 @@ describe('VoiceEditor 미리 듣기 (codex 14)', () => {
     await flush();
     expect(t.player.stop).toHaveBeenCalled();
     expect(t.music.restore).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('screenKey (버튼을 새로 그려 다시 받기까지 기다릴 때, 리뷰 B)', () => {
+  it('단계·대상 칸·확인 창이 바뀔 때만 달라진다', async () => {
+    const t = await opened({ initial: { clips: { voice2: A } } });
+    const list = screenKey(t.view());
+    await t.editor.setEnabled(false); // 글자·막힘만 바뀐다
+    expect(screenKey(t.view())).toBe(list);
+    t.editor.askRemoveAll();
+    expect(screenKey(t.view())).not.toBe(list);
+    t.editor.dismissConfirm();
+    expect(screenKey(t.view())).toBe(list);
+    await recordTake(t, 'voice1');
+    const take1 = screenKey(t.view());
+    expect(take1).not.toBe(list);
+    t.editor.cancel();
+    await recordTake(t, 'voice3');
+    expect(screenKey(t.view())).not.toBe(take1);
   });
 });

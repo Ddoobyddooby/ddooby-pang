@@ -78,4 +78,11 @@ describe('voiceText', () => {
     ).toBe('2개 사용 중');
     expect(menuVoiceLabel({ ready: true, enabled: true, slots: slots() })).toBe('녹음 없음');
   });
+
+  it('저장은 남았는데 쓰이는 단계가 없으면 "0개 사용 중" (녹음 없음과 구별, 리뷰 S3)', () => {
+    const only = (s: SlotStatus) =>
+      menuVoiceLabel({ ready: true, enabled: true, slots: slots({ voice2: s }) });
+    expect(only('saved')).toBe('0개 사용 중');
+    expect(only('broken')).toBe('0개 사용 중');
+  });
 });
