@@ -501,6 +501,7 @@ stage_attempts (id bigserial PK, user_id, stage_id int, result text,
 - 친구 랭킹
 - 스토리 별 동점 때 스테이지별 누적 소요시간으로 순위 결정 (측정·저장·기존 기록 처리 규칙은 도입 시 정함)
 - 광고, Play Store 출시 (계정 삭제 기능, 개인정보처리방침 포함)
+- iOS 앱을 만들면 Android `data_extraction_rules.xml`에 `<cross-platform-transfer platform="ios">` 녹음 제외 규칙을 넣는다 (Android 16 QPR2부터. 받을 iOS 앱의 bundle ID·team ID가 필수라 지금은 넣지 않음, 2026-12-24 사용자 결정, V3-06)
 - 공용 버튼이 아닌 터치 대상도 "그 자리에서 누르고 뗀 것만" 받기: 지도의 스테이지 칸·버튼(`StageMapScene`), 랭킹 탭(`RankingScene`), 테마 카드·창 배경(`ThemePicker`). 지금은 다른 곳에서 끌어와 떼거나 터치가 취소돼도 눌린다. 화면 이동·테마 고르기라 데이터는 지워지지 않는다. 공용 버튼은 V3-05에서 고침(`src/view/ui/pressGuard.ts`·`Button.ts onTap`) (2026-12-23 사용자: 백로그)
 
 ## 14. 참고
