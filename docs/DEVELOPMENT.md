@@ -775,6 +775,20 @@ VSCode 터미널에서 실행한다. 터미널은 `+` 버튼으로 여러 개 �
 3. `await __voices.setEnabled(false)` → 새로고침해도 기본 음성. `true`로 바꾸면 삐 소리가 돌아온다
 4. `await __voices.removeAll()` → 새로고침해도 기본 음성. 확인이 끝나면 이것으로 시험음을 지운다
 
+### V3-04 나만의 목소리: 연쇄 효과음·문구
+DEV 키 1~6은 그 연쇄 단계의 소리와 문구를 바로 낸다 (블록은 그대로). 저장은 콘솔의 `__voices`로 한다 (개발 모드에만 있다).
+1. `npm run dev` → `http://localhost:5173/?seed=4931&time=600&hint=999999` → 키 1~6: 기본 음성과 이안팡!·이서팡!·보라팡!!·사랑해!!!, 키 6도 "사랑해" 목소리와 "사랑해!!!"
+2. 콘솔에서 시험음을 2연쇄 자리에 저장한다 (voice1에 녹음이 있으면 덮어쓴다)
+   ```js
+   const a = Float32Array.from({ length: 28800 }, (_, i) => 0.25 * Math.sin(2 * Math.PI * 440 * i / 48000));
+   await __voices.save('voice1', { sampleRate: 48000, samples: a });
+   ```
+3. 키 2 → 삐 소리 + "2-Combo!", 키 3 → 기본 음성 + "이서팡!", 키 6 → 목소리 없이 "6-Combo!"
+4. 키 2, 3을 빠르게 이어 누른다: 앞 소리가 짧게 줄고 새 소리가 바로 시작한다. 키 2 → 3 뒤 바로 ❚❚를 눌러도 앞 소리가 남지 않는다
+5. 스피커 버튼으로 효과음을 끄고 키 2: 소리 없이 "2-Combo!" (문구는 켰을 때와 같다)
+6. `?seed=4931&demo` → 첫 수에서 9연쇄. "2-Combo!" 뒤 3~5연쇄는 기존 문구, 6연쇄부터 "6-Combo!"~"9-Combo!"가 소리 없이 나온다
+7. `await __voices.removeAll()` → 다시 기본 음성과 기존 문구, 6연쇄 이상은 "사랑해!!!". 확인이 끝나면 이것으로 시험음을 지운다
+
 ## 5. 문제 해결
 
 | 증상 | 해결 |
@@ -1369,6 +1383,14 @@ VSCode 터미널에서 실행한다. 터미널은 `+` 버튼으로 여러 개 �
 - **Promise 꼬리 잇기**: 모든 작업을 앞 작업 뒤에 이어 부른 순서대로 처리한다. 저장 직후 삭제해도 순서가 바뀌지 않는다 (`src/scenes/customVoices.ts` `enqueue`)
 - **"비어 있음"과 "못 읽음"은 다르다**: 못 읽었는데 기본값으로 보면 꺼 둔 목소리가 나온다. 못 읽으면 `null`로 두고 다음에 다시 읽는다
 - **subarray와 slice**: `subarray`는 원본 버퍼를 함께 쓰므로 그대로 저장하면 잘라 낸 소리까지 저장된다. `slice`로 복사한다
+
+### V3-04 나만의 목소리: 연쇄 효과음·문구
+- **판정 하나로 소리와 글자 맞추기**: "이 단계에 내 목소리가 있나"를 재생 캐시의 키 하나로 정하고 소리·문구가 같이 쓴다. 저장소 상태를 따로 읽으면 둘이 어긋날 수 있다 (`src/view/Sfx.ts` `hasCustomVoice`)
+- **소리를 먼저 내고 결과로 문구 고르기**: 녹음 재생이 실패하면 그 자리에서 기본 음성으로 바뀐다. 소리를 낸 결과로 문구를 정해야 글자도 기존 문구가 된다 (`Sfx.playChain`, `src/scenes/GameScene.ts` `playChain`)
+- **sound.play와 sound.add**: `play`는 한 번 내고 알아서 치우는 소리라 도중에 손댈 수 없다. 줄여 멈추려면 `add`로 만든 객체를 들고 있다가 `complete`·`stop`·`destroy`로 수명을 직접 관리한다 (`startVoice`)
+- **트윈으로 볼륨 줄이기와 정리**: 씬을 멈추면(`scene.pause`) 트윈은 멈추지만 소리는 계속 난다. 줄이는 중에 `pause`·`shutdown`이 오면 바로 치우고, 정리 함수는 한 번만 돌게 막는다 (`fadeOutVoice`)
+- **상한 있는 연출 단계와 상한 없는 연쇄 수**: 파티클·흔들림은 5단계에서 멈추고 문구 숫자("6-Combo!")는 계속 오른다. 두 값을 나눠 넘긴다 (`src/view/fx/fxLevels.ts` `cascadeToLevel`, `chainLevel`, `fxLevel`)
+- **가짜 씬으로 Phaser 의존 코드 시험하기**: `cache`·`sound.add`·`tweens`·`events`를 흉내 낸 객체로 경합 순서를 재현한다 (`tests/view/sfx.test.ts`)
 
 ### V2-W5-02 스토리 별 랭킹
 - **쓰기는 함수로만 (security definer)**: 표에는 SELECT 권한만 주고, 쓰기는 `auth.uid()`만 쓰는 DB 함수가 한다. 사용자 ID를 인자로 받지 않으니 남의 행을 쓸 길이 없다. `search_path = ''`와 PUBLIC 실행 권한 회수가 짝이다 (`supabase/migrations/20261116120000_v2_w5_02_story_stars.sql`)
