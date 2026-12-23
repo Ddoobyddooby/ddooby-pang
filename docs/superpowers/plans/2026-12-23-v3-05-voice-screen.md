@@ -47,7 +47,8 @@
 **파일:** 생성 `src/scenes/voiceEditor.ts`, `src/scenes/voiceText.ts`, `tests/scenes/voiceEditor.test.ts`, `tests/scenes/voiceText.test.ts`
 
 ```ts
-export type SlotStatus = 'default' | 'custom' | 'broken';
+/** default: 녹음 없음 / saved: 저장됐지만 꺼져 있어 안 쓰임 / custom: 지금 게임에서 쓰임 / broken: 저장됐지만 쓸 수 없음 */
+export type SlotStatus = 'default' | 'saved' | 'custom' | 'broken';
 
 export type EditorPhase =
   | { kind: 'list' }                                   // 네 단계 목록
@@ -74,8 +75,10 @@ export interface VoiceEditorDeps {
   recorder: RecorderDeps;
   /** Blob → 채널·샘플레이트. 실패하면 null (decodeVoice + getChannelData) */
   decode(blob: Blob): Promise<{ channels: Float32Array[]; sampleRate: number } | null>;
-  /** 미리 듣기. 앞 소리는 멈추고 새로 낸다 */
-  player: { play(clip: VoiceClip): void; stop(): void };
+  /** 그 단계가 지금 재생 캐시에 들어 있는지 (= hasCustomVoice). 화면의 '사용 중'은 이것으로만 정한다 */
+  isApplied(slot: VoiceSlot): boolean;
+  /** 미리 듣기. 앞 소리는 멈추고 새로 낸다. 끝나거나 실패하거나 stop되면 resolve (reject 없음) */
+  player: { play(clip: VoiceClip): Promise<void>; stop(): void };
   /** 녹음·미리 듣기 동안 배경 음악을 멈추고 되돌린다 */
   music: { quiet(): void; restore(): void };
   now(): number;
@@ -105,8 +108,10 @@ export class VoiceEditor {
 - 저장은 `voices.save`가 `true`를 준 뒤에만 `list`로 간다. `false`면 `take`로 돌아가 녹음을 유지하고 안내 `saveFailed`. 저장 중에는 다른 쓰기·녹음을 막는다.
 - `ready`가 `false`면 `save`·`remove`·`removeAll`·`setEnabled`·`record`를 하지 않고 `store`를 다시 알려 준다. `record`도 막는 이유: 저장할 수 없는 녹음을 만들지 않게.
 - 끈 상태(`enabled === false`)에서도 녹음·저장은 된다. 저장한 소리는 켤 때 적용된다 (V3-03 규칙). 목록에는 "꺼짐 · 저장됨"처럼 보인다.
-- `slots`: `clip(slot)`이 있으면 `custom`, `broken`에 있으면 `broken`, 아니면 `default`.
-- `music.quiet()`은 `waiting`에 들어갈 때와 미리 듣기 시작 때, `music.restore()`는 `list`로 돌아올 때와 `dispose` 때. 두 번 불려도 한 번만 되돌린다.
+- `slots`: `broken`에 있으면 `broken`(clip이 있어도), `isApplied(slot)`이면 `custom`, `clip(slot)`이 있으면 `saved`, 아니면 `default`. 저장 성공 뒤에도 적용이 실패할 수 있고(V3-03), 게임에서 재생에 실패하면 캐시만 지워지므로(V3-04) 저장 여부와 사용 여부를 따로 본다. 메뉴 버튼의 "N개 사용 중"도 `custom` 개수다.
+- `music.quiet()`은 `waiting`에 들어갈 때와 미리 듣기 시작 때. `music.restore()`는 녹음이 어떻게든 끝났을 때(`take`·`list`·오류), 미리 듣기가 끝나거나 실패하거나 멈췄을 때, `dispose` 때. 조용한 구간 하나에 되돌리기는 한 번이다: 미리 듣기를 빠르게 바꿔 누르면 앞 재생의 늦은 종료가 음악을 켜지 않고, 아무것도 안 할 때 `dispose`하면 0회.
+- 쓰기(저장·삭제·전체 삭제·끄기)는 한 번에 하나다. 진행 중에는 다른 쓰기·녹음·같은 버튼 재탭을 받지 않는다 (사용자 동작당 쓰기 1회). `retryLoad`도 진행 중이면 다시 부르지 않는다.
+- 쓰기 도중 화면을 떠나도 된다. 쓰기는 `CustomVoices` 줄에서 끝까지 가고, 떠난 화면에는 알리지 않는다. 다시 들어오면 최종 상태를 읽어 그린다.
 - `voiceText.ts`: 단계 이름("2연쇄"), 기본 문구 짝("이안팡!" 등, `FX.praise`에서), 상태 글자, 안내 문구, 진행 시간("1.2 / 3.0초"), 메뉴 버튼 아래 글자("2개 사용 중" / "꺼짐" / "녹음 없음" / 못 읽으면 빈칸), A4 저장 안내 문장.
 
 - [ ] **1-1.** 가짜 `voices`(작업마다 성공·실패·지연을 고를 수 있게), 가짜 recorder(V3-01 테스트의 가짜 `MediaRecorder` 재사용), 가짜 시간으로 테스트한다.
@@ -132,6 +137,17 @@ export class VoiceEditor {
 | `broken` 단계 | `broken`으로 표시, 다시 녹음·저장하면 `custom` |
 | `playSaved` / `preview` | 저장된 clip / 새 take를 `player.play`, 앞 소리 `stop` |
 | 문구 함수 | 단계·상태·안내·진행 시간·메뉴 글자, 2~5연쇄 기본 문구가 `FX.praise`와 같음 |
+| 아래는 codex 테스트 전략(`.codex-out/V3-05-test-plan.md`) 번호 | |
+| 01·02: 읽기 지연·실패 중 모든 화면에 켜짐·내 목소리 없음, 메뉴 글자 빈칸 / `retryLoad` 연타 | 쓰기 0회 / 읽기 1회, 끝난 뒤 다시 조회, 실패 반복 뒤 성공하면 꺼짐·저장 상태 복원, `dispose` 뒤 갱신 0회 |
+| 03·07: A 녹음 취소 → B 녹음 중 A의 늦은 권한·녹음·디코딩 결과(성공·무음·실패) | B만 남음, A 결과로 화면·안내·음악이 바뀌지 않음 |
+| 05: 3초 직전 [중지] 연타와 자동 종료가 겹침 | `take` 1개, 디코딩 1회 |
+| 09: 기존 A 위에 B 저장 실패 → 다시 [저장] 성공 / 실패 뒤 [취소] | 다시 녹음 없이 B 저장·적용, 미리 듣기와 저장한 샘플 같음 / A 유지 |
+| 10: 저장·삭제·전체 삭제·끄기가 늦는 동안 재탭·다른 쓰기·녹음·뒤로 | 쓰기 1회, 줄에 쌓이지 않음, 다시 들어오면 최종 상태 |
+| 11: 저장 `true`인데 적용 실패 / 게임에서 재생 실패로 캐시만 지워짐 / 손상과 정상 단계가 섞임 | `broken` 또는 `saved`로 보이고 사용 수에서 빠짐, 정상 단계는 `custom`, 다시 저장해 적용되면 `custom`. 실제 `CustomVoices` + 가짜 캐시로 화면 상태와 `hasCustomVoice`를 따로 대조 |
+| 12: 끈 채 저장 → 켜기 / 마지막 사용 단계 삭제 | `saved` → `custom` / 사용 0개, 메뉴 "녹음 없음" |
+| 13: 전체 삭제 창에서 배경 터치·[그만두기]·뒤로·[지우기] 연타 | 창 밖 입력 막힘, 앞의 셋은 쓰기 0회, [지우기]만 `removeAll` 1회, 손상 단계도 지워짐, `enabled` 유지 |
+| 14: 미리 듣기 빠른 교체 / 미리 듣기 중 녹음 시작 / 재생 실패 / 자연 종료 | 소리 하나만, 녹음 시작 전 멈춤, 구간마다 음악 복귀 1회 |
+| 15: `MediaRecorder`만 없음 / Web Audio도 없음 | 녹음 막힘·권한 요청 0회, 저장음 듣기 됨 / 듣기도 막히고 안내, 삭제·끄기는 됨 |
 
 - [ ] **1-2.** 실패 확인 → 구현 → 통과. 커밋 `[feat] V3-05 목소리 녹음 흐름`
 
@@ -187,10 +203,22 @@ export class VoiceEditor {
 | IndexedDB를 막고 시작 | "읽지 못했어요", 켜짐으로 안 보이고 버튼 막힘, 게임 정상 |
 | 효과음 끔 상태에서 미리 듣기 | 소리 남 (결정 3) |
 | `?voice` | 새 화면으로 바로 |
+| 2연쇄만 저장, 다시 실행하지 않고 경쟁 한 판 → 스토리 한 판 (codex 16) | 두 모드 모두 2연쇄에서 한 번씩 |
+| 녹음·실패·저장 동안 네트워크·콘솔 (codex 16) | 녹음 Blob·PCM이 담긴 요청·로그 0건, 진행 저장·랭킹 경로 정상 |
+| 메뉴에서 [테마]와 [나만의 목소리]를 거의 동시에 (codex 19) | 화면 이동 한 번 |
+| 효과음 끔에서 새 녹음 미리 듣기와 저장음 들어 보기 (codex 18) | 둘 다 들림, 게임 효과음 설정은 그대로 |
 
 캡처: 메뉴, 목록(1개 저장), 녹음 중, take, 전체 삭제 확인 창, 못 읽음 상태.
 
 이 PC에는 JDK 21이 없어 APK 권한 창은 확인하지 못한다. V3-06에서 확인한다.
+
+## 테스트 전략 반영
+
+codex-main 제안 20항목(`.codex-out/V3-05-test-plan.md`, 높음 17)을 위 표에 넣었다. 설계를 바꾼 것은 세 가지다: 저장 여부와 사용 여부를 따로 보는 `saved` 상태와 `isApplied`, 미리 듣기 끝을 알리는 `player.play`의 Promise와 음악 복귀 시점, 쓰기 한 번에 하나·도중 이탈 허용.
+
+넣지 않거나 미룬 것:
+- 04·05·08의 녹음기 내부 경계(숨김 시점, 빈 조각, 이벤트 누락)는 V3-01·02의 `tests/voice/recorder.test.ts`가 이미 다룬다. 이 태스크에서는 그 결과가 화면 흐름에 맞게 이어지는지만 본다 (05의 중지 연타만 넣음).
+- 17(Android 권한 창 실제 동작)과 16·18의 실제 청취·오프라인 재실행은 V3-06.
 
 ## 리뷰
 
