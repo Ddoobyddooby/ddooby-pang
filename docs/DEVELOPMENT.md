@@ -812,6 +812,14 @@ V3-01·02 절의 `?voice` 시험 창은 이 화면으로 바뀌었다. 녹음 �
   - 17 녹음 미전송: USB로 휴대폰 Chrome DevTools에 붙어 게임 탭의 요청만 기록(본문 제외). 데이터를 보낸 요청은 익명 로그인 39B, `stage_attempts` 87B, `sync_story_stars` 21B, `start-run`·`submit-score`·`set-nickname`뿐이고 오디오 형식·큰 본문 0건
   - 11 오프라인: 게임을 연 채 비행기 모드로 경쟁 한 판, 그동안 요청 0건(오프라인이면 서버 요청을 보내지 않는다 `src/online/index.ts`)으로 실제 오프라인 확인. 웹은 서비스 워커가 없어 인터넷 없이 새로 열면 게임이 뜨지 않는다 (원래 그렇다. 재실행 후 오프라인은 APK에서 본다)
   - 18 미확인: 이 Chrome에는 이전 데이터가 없었다(처음 열 때 새 익명 계정). 경쟁 점수 제출·닉네임 설정은 정상. 기존 저장값은 APK(2026-11-16 설치본 위에 업데이트)와 iPhone에서 본다
+- **Android APK** (2026-12-24, 진행 중): 같은 갤럭시 / WebView 159.0.8154.107 / 이 Mac에서 `cd3cd05`로 빌드한 디버그 APK(Android Studio 내장 JDK 21.0.10). APK에 `RECORD_AUDIO`·`MODIFY_AUDIO_SETTINGS`·`uses-feature microphone required=false`, 백업 규칙(IndexedDB 제외) 들어 있음(`aapt2 dump`)
+  - 18 통과: 2026-11-16 설치본 위에 `adb install -r` → 스토리 25/30 ★64, 경쟁 최고 11,475, 테마 바다 그대로, 기존 로그인으로 세션 갱신·별 동기화·주간 랭킹 조회
+  - 1·A1·A2·A3 통과 (adb로 조작): 화면에 들어가도 권한 창 없음 / [녹음] → Android 권한 창, 거부 → 안내, 두 번 거부 뒤(`USER_FIXED`) 창 없이 안내 / 허용 뒤 녹음 → take → 저장 → "내 목소리", 녹음 끝나면 마이크 꺼짐, 저장 중 요청 0건 / 휴대폰 뒤로 가기: 목소리 화면 → 메뉴, 전체 삭제 확인 창 → 창만 닫힘. 5(무음 안내)도 실기기에서 나옴
+  - A4 백업 복원 통과: LocalTransport `bmgr backupnow` → 지우고 다시 설치 → 진행·로그인 돌아옴, 녹음 0개. 백업 목록에 `IndexedDB` 0건, `Local Storage`·`Cookies`·`shared_prefs` 포함. 휴대폰은 앱을 멈춘 상태(force-stop)면 "Backup is not allowed"가 나온다 (한 번 켠 뒤 다시)
+  - A5 기기 이전: D2D 백업은 성공했고 백업 목록에 `IndexedDB` 없음. 복원은 이 기기에서 "Can't restore from D2d Transport"(-1000)로 실행되지 않아 새 계정으로 시작됨 → 시험 전에 만든 앱 데이터 복사본(`run-as` tar)으로 되돌림. 녹음이 이전 데이터에 들어가지 않는 것은 백업 내용으로 판단
+  - 시험 뒤 휴대폰 백업 설정 원래대로 (Backup Manager 꺼짐, GMS 전송, D2D 시험 모드 0)
+  - 문구: 1개만 저장해도 전체 삭제 확인 창이 "저장한 목소리 네 개를 모두 지울까요?" (나중에 정리)
+  - 확인 중 주의: 확인용으로 `indexedDB.open('ddooby-pang-voice')`를 버전 없이 부르면 빈 DB(버전 1, 저장 칸 없음)가 생겨 앱이 저장 칸을 만들지 못한다. 열기 전에 `indexedDB.databases()`로 있는지 보고, 열 때는 버전 1로 열어 `onupgradeneeded`면 중단한다
 
 ## 5. 문제 해결
 
