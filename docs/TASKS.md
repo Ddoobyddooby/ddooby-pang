@@ -19,7 +19,7 @@
   - 2026-12-23 메인 확인: main `672a811`·`2d95ddc`·`5fd3001`·`c1f1f30`(claude-1), 1374 테스트. 사용자 결정: 메뉴 [테마] [나만의 목소리] 한 줄, 기존 버튼·크림 패널, 효과음을 꺼도 미리 듣기는 들림. codex 테스트 전략 20항목(높음 17) 반영(`saved` 상태·`isApplied`, 미리 듣기 끝 Promise, 쓰기 한 번에 하나), 녹음기 내부 경계는 V3-01·02 테스트로 갈음. 듀얼 검증 1차 둘 다 "반영 보류": codex S1 끌어와 떼기·touchcancel로 전체 삭제·녹음 실행(공용 버튼이 pointerup만 봄), claude-review S1·S2 두 번 누르기로 다시 그린 같은 자리의 [삭제]·[다시 녹음]이 눌림. `c1f1f30`으로 공용 버튼 판정(`pressGuard`), 화면 바뀐 뒤 0.5초 입력 막기, [삭제] 자리 이동, resume 거절·삭제 중 미리 듣기·메뉴 "0개 사용 중"·`uses-feature microphone required=false`. 재리뷰 1 둘 다 "반영 가능"(`.codex-out/V3-05-review.md`, `V3-05-claude-review.md`), 메인이 리뷰 트리와 main의 src·tests·android 동일 확인. 남은 S3: 0.5초 동안 버튼이 활성처럼 보이는데 반응 없음(V3-06에서 판단). 공용 버튼 밖 터치 대상(지도·랭킹 탭·테마 카드)은 SPEC 13절 백로그. 미확인: 실제 청취, 실제 손가락 터치, Safari·WebView의 `downTime` 기준, APK 권한 창·물리 뒤로 가기(V3-06)
 - [ ] **V3-06 다른 PC에서 실기기 통합·회귀 검증** · claude-main 통합 · 05 후 · A1~A7 · [세부 계획](superpowers/plans/2026-12-23-v3-06-device-check.md). 동일 커밋으로 lint·test·build를 다시 실행하고 아래 결과를 기기·OS·브라우저 또는 APK 버전과 함께 DEVELOPMENT에 기록한다. 핵심 기준과 음성 보호를 듀얼 검증한다. 세 환경 모두 통과하기 전에는 v0.3 완료·출시를 보류한다. Android 16의 iOS로 옮기기(`cross-platform-transfer`)에 녹음이 포함되는지 확인하고, 포함되면 제외한다 (V3-03 리뷰).
   - [ ] iPhone Safari(HTTPS)
-  - [ ] 갤럭시 Chrome(HTTPS)
+  - [x] 갤럭시 Chrome(HTTPS) — 2026-12-24 A16 5G·Android 17·Chrome 159, 18(기존 저장값)만 다른 환경에서 (DEVELOPMENT 4절 V3-06)
   - [ ] Android APK(마이크 권한·WebView 포함)
   - 각 환경에서 권한 허용·거부, 녹음 형식·음질, 미리 듣기, 마이크 해제와 BGM 복귀, 두 모드의 연쇄 반응·겹침, 오프라인 재실행·삭제, 연쇄 문구, 음성 미전송(APK는 백업 복원과 기기 이전 각각에서 녹음은 돌아오지 않고 진행·로그인 정보는 남는지 포함), 기존 저장값·랭킹을 확인한다. 목소리 화면의 버튼 재무장 0.5초(`VOICE_SCREEN.rearmMs`)가 답답한지, 그동안 버튼을 흐리게 보일지도 본다 (V3-05 리뷰). 실패 시 재현 조건과 수정 후 재검증 결과를 남긴다.
 
