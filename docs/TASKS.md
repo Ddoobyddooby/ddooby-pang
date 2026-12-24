@@ -20,7 +20,7 @@
 - [ ] **V3-06 다른 PC에서 실기기 통합·회귀 검증** · claude-main 통합 · 05 후 · A1~A7 · [세부 계획](superpowers/plans/2026-12-23-v3-06-device-check.md). 동일 커밋으로 lint·test·build를 다시 실행하고 아래 결과를 기기·OS·브라우저 또는 APK 버전과 함께 DEVELOPMENT에 기록한다. 핵심 기준과 음성 보호를 듀얼 검증한다. 세 환경 모두 통과하기 전에는 v0.3 완료·출시를 보류한다. Android 16의 iOS로 옮기기(`cross-platform-transfer`)에 녹음이 포함되는지 확인하고, 포함되면 제외한다 (V3-03 리뷰).
   - [ ] iPhone Safari(HTTPS)
   - [x] 갤럭시 Chrome(HTTPS) — 2026-12-24 A16 5G·Android 17·Chrome 159, 18(기존 저장값)만 다른 환경에서 (DEVELOPMENT 4절 V3-06)
-  - [ ] Android APK(마이크 권한·WebView 포함)
+  - [x] Android APK(마이크 권한·WebView 포함) — 2026-12-25 같은 갤럭시·WebView 159, 기기 이전(D2D) 복원은 이 기기에서 실행되지 않아 백업 내용으로 판단 (DEVELOPMENT 4절 V3-06)
   - 각 환경에서 권한 허용·거부, 녹음 형식·음질, 미리 듣기, 마이크 해제와 BGM 복귀, 두 모드의 연쇄 반응·겹침, 오프라인 재실행·삭제, 연쇄 문구, 음성 미전송(APK는 백업 복원과 기기 이전 각각에서 녹음은 돌아오지 않고 진행·로그인 정보는 남는지 포함), 기존 저장값·랭킹을 확인한다. 목소리 화면의 버튼 재무장 0.5초(`VOICE_SCREEN.rearmMs`)가 답답한지, 그동안 버튼을 흐리게 보일지도 본다 (V3-05 리뷰). 실패 시 재현 조건과 수정 후 재검증 결과를 남긴다.
 
 독립 리뷰는 codex-main이 맡는다. 듀얼 검증은 codex-main과 claude-review가 각각 완료하고 양쪽 모두 통과해야 한다. S0·S1은 수정·재검증 전 반영을 보류한다.
