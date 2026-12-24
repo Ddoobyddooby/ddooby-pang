@@ -826,7 +826,7 @@ export const VOICE_SCREEN = {
     busy: '바꾸는 중',
     storeLoading: '목소리를 불러오는 중이에요',
     storeFailed: '저장한 목소리를 읽지 못했어요',
-    confirm: '저장한 목소리 네 개를 모두 지울까요? 되돌릴 수 없어요',
+    confirm: '저장한 목소리를 모두 지울까요?\n되돌릴 수 없어요',
     confirmYes: '지우기',
     confirmNo: '그만두기',
     privacy:

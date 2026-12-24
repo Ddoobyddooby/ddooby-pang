@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FX } from '../../src/config';
+import { FX, VOICE_SCREEN } from '../../src/config';
 import type { SlotStatus } from '../../src/scenes/voiceEditor';
 import {
   menuVoiceLabel,
@@ -60,6 +60,10 @@ describe('voiceText', () => {
       expect(noticeText(key).length).toBeGreaterThan(0);
       expect(noticeText(key)).not.toContain('·');
     }
+  });
+
+  it('전체 삭제 확인 문구에 개수가 없다 (1개만 저장해도 같은 문구, V3-06 리뷰 S3)', () => {
+    expect(VOICE_SCREEN.text.confirm).toBe('저장한 목소리를 모두 지울까요?\n되돌릴 수 없어요');
   });
 
   it('메뉴 글자: 못 읽음 빈칸 / 꺼짐 / N개 사용 중 / 녹음 없음 (codex 01·12)', () => {
